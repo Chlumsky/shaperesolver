@@ -1,0 +1,5 @@
+/build/
+/skia-simplify/
+/out/
+/cmake-build-*/
+/.vs/

@@ -16,8 +16,7 @@ class SkPath;
 class SkOpEdgeBuilder {
   public:
     SkOpEdgeBuilder(const SkPath &path, SkOpContourHead *contours2, SkOpGlobalState *globalState)
-        : fGlobalState(globalState), fPath(&path), fContourBuilder(contours2), fContoursHead(contours2),
-          fAllowOpenContours(false) {
+        : fGlobalState(globalState), fPath(&path), fContourBuilder(contours2), fContoursHead(contours2) {
         init();
     }
 
@@ -34,15 +33,12 @@ class SkOpEdgeBuilder {
 
     bool finish();
 
-    const SkOpContour *head() const { return fContoursHead; }
-
     void init();
     bool unparseable() const { return fUnparseable; }
     SkPathOpsMask xorMask() const { return fXorMask[fOperand]; }
 
   private:
     void closeContour(const SkPoint &curveEnd, const SkPoint &curveStart);
-    bool close();
     int preFetch();
     bool walk();
 
@@ -56,7 +52,6 @@ class SkOpEdgeBuilder {
     std::array<SkPathOpsMask, 2> fXorMask;
     int fSecondHalf;
     bool fOperand;
-    bool fAllowOpenContours;
     bool fUnparseable;
 };
 } // namespace shaperesolver

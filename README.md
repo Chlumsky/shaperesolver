@@ -3,7 +3,7 @@
 ShapeResolver resolves intersections and overlaps in filled 2D paths, orients
 boundaries, and performs boolean operations. It is a C++ library
 with a [C API](include/shaperesolver.h). It is based on Skia Path Ops.
-Made with AI (GPT-6.3 Astra).
+Made with AI (GPT-6.3 Astra & Claude Opus 5.6).
 
 ## Building and using ShapeResolver
 
@@ -213,11 +213,23 @@ static char *to_svg(const shaperesolver_Shape *shape) {
 
 The private Path Ops port uses float geometry, double intersection math,
 and Skia's comparison thresholds. Avoid fast-math. Tiny or near-coincident
-features can be merged by these thresholds. Resolve splits repeated vertices
-and checks residual crossings. It retries difficult geometry with different
-traversal or axis order and can merge nearly equal endpoints involved in a
-detected intersection. Ambiguous geometry can return an error. Check the
-result before using a destination.
+features can be merged by these thresholds, which are partly absolute. They suit
+coordinates between about ten and ten thousand. Raw boolean operations match
+Skia and share this limitation: with smaller coordinates, such as normalized
+ones between 0 and 1, or with small shapes far from the origin, the result can
+fill a different region without an error. Scale and move the operands first.
+For a few inputs, Skia never returns. The port reports an error instead.
+
+Resolve and orient work at any scale and position. Details narrower than about
+four steps between floats at that position can disappear. Resolve also compares
+the filled region of its result with the input. If Path Ops fails or returns a
+different region, resolve builds the outline without it. In rare cases, it can
+still return an error. Check the result before using a destination.
+Edges that touch at a point, or that change sides by no more than the rounding of
+their coordinates, do not count as crossing. Contours that cross at a common
+vertex or share a part of an edge do. Orient uses the same check so that it
+accepts resolved shapes. It also accepts repeated points and contours that are
+only a point, and keeps them.
 
 Exceptions and RTTI can be disabled. With exceptions enabled, allocation
 failures caught at the API boundary report `SHAPERESOLVER_OUT_OF_MEMORY`.
@@ -249,10 +261,11 @@ The optional target builds the external reference only for tests.
 It compares private simplification and five boolean operations
 against Skia, including success, fill, verb order, float bits and weights.
 It also checks the public boolean calls and samples filled regions before
-and after resolution. The optional argument to `sr-parity` sets the number
-of generated input pairs. Timings are illustrative and depend on compiler,
-hardware, and workload. The raw comparison excludes SVG conversion and the
-additional resolver work.
+and after resolution. Rectangles, near-collinear slivers, extreme conic weights
+and endpoint arcs have their own comparisons. The optional argument to
+`sr-parity` sets the number of generated input pairs of each kind. Timings are
+illustrative and depend on compiler, hardware, and workload. The raw comparison
+excludes SVG text and the additional resolver work.
 
 The algorithm sources under `src/pathops` are adapted from Google Skia.
 Original notices are retained. See [LICENSE](LICENSE) for Skia's BSD terms.

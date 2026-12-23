@@ -8,7 +8,7 @@
 namespace shaperesolver {
 namespace {
 float snap(float x) {
-    return std::abs(x) < 1.f / 4096 ? 0 : x;
+    return std::abs(x) <= 1.f / 65536 ? 0 : x;
 }
 bool integral(float x) {
     return std::floor(x) == x;
@@ -19,9 +19,7 @@ Result arc(Shape &shape, float rx, float ry, float degrees, bool large, bool swe
     if (!finitePoint(end) || !SkIsFinite(rx, ry) || !std::isfinite(degrees))
         return SHAPERESOLVER_INVALID_GEOMETRY;
     Point start = shape.points.back();
-    if (same(start, end))
-        return SHAPERESOLVER_SUCCESS;
-    if (!rx || !ry)
+    if (!rx || !ry || same(start, end))
         return shape.append(SHAPERESOLVER_LINE, &end);
     rx = std::abs(rx);
     ry = std::abs(ry);
@@ -62,7 +60,7 @@ Result arc(Shape &shape, float rx, float ry, float degrees, bool large, bool swe
     int n = int(std::ceil(std::abs(width / (2 * pi / 3))));
     width /= n;
     float t = std::tan(width * .5f), w = std::sqrt(.5f + std::cos(width) * .5f);
-    bool round = std::abs(pi / 2 - std::abs(width)) < 1.f / 4096 && integral(rx) && integral(ry) &&
+    bool round = std::abs(pi / 2 - std::abs(width)) <= 1.f / 4096 && integral(rx) && integral(ry) &&
                  integral(end.x) && integral(end.y);
     Point points[8];
     for (int i = 0; i < n; ++i) {
@@ -70,7 +68,8 @@ Result arc(Shape &shape, float rx, float ry, float degrees, bool large, bool swe
         float s = snap(std::sin(theta)), c = snap(std::cos(theta));
         for (int j = 0; j < 2; ++j) {
             float u = c + center.x + (j ? 0 : t * s), v = s + center.y - (j ? 0 : t * c);
-            Point p = {u * (cs * rx) - v * (sn * ry), u * (sn * rx) + v * (cs * ry)};
+            // Skia adds a zero translation, which removes negative zeros.
+            Point p = {u * (cs * rx) - v * (sn * ry) + 0.f, u * (sn * rx) + v * (cs * ry) + 0.f};
             if (round)
                 p = {float(std::floor(double(p.x) + .5)), float(std::floor(double(p.y) + .5))};
             if (!finitePoint(p))
@@ -87,6 +86,60 @@ Result arc(Shape &shape, float rx, float ry, float degrees, bool large, bool swe
     return SHAPERESOLVER_SUCCESS;
 }
 
+// Convert a decimal number of the form [digits][.digits][e[sign]digits] the way
+// Skia does, to the nearest double and then to float.
+bool toFloat(const char *begin, const char *end, float &value) {
+    uint64_t mantissa = 0;
+    int exponent = 0, magnitude = 0;
+    const char *p = begin;
+    for (bool fraction = false; p != end && *p != 'e' && *p != 'E'; ++p) {
+        if (*p == '.') {
+            fraction = true;
+            continue;
+        }
+        exponent -= fraction;
+        if (mantissa < UINT64_MAX / 10 - 1)
+            mantissa = 10 * mantissa + (*p - '0');
+        else
+            ++exponent;
+    }
+    if (p != end) {
+        const bool negative = *++p == '-';
+        int e = 0;
+        for (p += negative || *p == '+'; p != end; ++p)
+            e = std::min(10 * e + (*p - '0'), 100000000);
+        exponent += negative ? -e : e;
+    }
+    for (uint64_t m = mantissa; m; m /= 10)
+        ++magnitude;
+    magnitude += exponent;
+    // Below half of the smallest subnormal, and above the largest float.
+    value = 0;
+    if (!mantissa || magnitude < -45)
+        return true;
+    if (magnitude > 39)
+        return false;
+    static const double powers[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
+                                    1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+                                    1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+    double x = double(mantissa);
+    for (; exponent > 0; exponent -= std::min(exponent, 22))
+        x *= powers[std::min(exponent, 22)];
+    for (; exponent < 0; exponent += std::min(-exponent, 22))
+        x /= powers[std::min(-exponent, 22)];
+    // These few operations are accurate to several ULPs of double precision. Only
+    // a value that close to halfway between two floats needs a full conversion.
+    const double error = 8 * DBL_EPSILON;
+    value = float(x * (1 - error));
+    if (value != float(x * (1 + error))) {
+        std::istringstream stream(std::string(begin, end));
+        stream.imbue(std::locale::classic());
+        stream >> x;
+        value = float(x);
+    }
+    return std::isfinite(value);
+}
+
 bool digit(char c) {
     return c >= '0' && c <= '9';
 }
@@ -97,7 +150,7 @@ struct Parser {
     const char *p;
     Shape &shape;
     void spaces() {
-        while (*p == ' ' || *p == '\r' || *p == '\n' || *p == '\t')
+        while (*p == ' ' || *p == '\r' || *p == '\n' || *p == '\t' || *p == '\f')
             ++p;
     }
     bool number(float &value, bool comma, bool flag) {
@@ -112,9 +165,10 @@ struct Parser {
             value = float(*p++ - '0');
             return true;
         }
-        const char *begin = p;
-        if (*p == '+' || *p == '-')
+        const bool negative = *p == '-';
+        if (negative || *p == '+')
             ++p;
+        const char *begin = p;
         bool digits = digit(*p);
         while (digit(*p))
             ++p;
@@ -135,9 +189,11 @@ struct Parser {
             while (digit(*p))
                 ++p;
         }
-        std::istringstream stream(std::string(begin, p));
-        stream.imbue(std::locale::classic());
-        return bool(stream >> value) && std::isfinite(value);
+        if (!toFloat(begin, p, value))
+            return false;
+        if (negative)
+            value = -value;
+        return true;
     }
     bool parse() {
         char cmd = 0, previous = 0;
@@ -193,7 +249,8 @@ struct Parser {
                     return false;
             if (c != 'M' && !shape.active())
                 shape.append(SHAPERESOLVER_MOVE, &current);
-            Point base = rel ? current : Point();
+            // Unlike zero, negative zero preserves the sign of a zero that is added to it.
+            Point base = rel ? current : Point{-0.f, -0.f};
             Point end;
             if (c == 'H')
                 end = {base.x + v[0], current.y};

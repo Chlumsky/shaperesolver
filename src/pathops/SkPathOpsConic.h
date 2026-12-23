@@ -12,7 +12,6 @@
 
 namespace shaperesolver {
 class SkIntersections;
-class SkOpGlobalState;
 struct SkDCubic;
 struct SkDLine;
 struct SkDRect;
@@ -29,13 +28,6 @@ struct SkDConic {
 
     bool controlsInside() const { return fPts.controlsInside(); }
 
-    SkDConic flip() const {
-        SkDConic result = {{{fPts[2], fPts[1], fPts[0]}}, fWeight};
-        return result;
-    }
-
-    static bool IsConic() { return true; }
-
     const SkDConic &set(const SkPoint pts[kPointCount], SkScalar weight) {
         fPts.set(pts);
         fWeight = weight;
@@ -44,12 +36,6 @@ struct SkDConic {
 
     const SkDPoint &operator[](int n) const { return fPts[n]; }
     SkDPoint &operator[](int n) { return fPts[n]; }
-
-    static int AddValidTs(double s[], int realRoots, double *t) {
-        return SkDQuad::AddValidTs(s, realRoots, t);
-    }
-
-    void align(int endIndex, SkDPoint *dstPt) const { fPts.align(endIndex, dstPt); }
 
     SkDVector dxdyAtT(double t) const;
     static int FindExtrema(const double src[], SkScalar weight, double tValue[1]);
@@ -64,30 +50,15 @@ struct SkDConic {
 
     bool hullIntersects(const SkDCubic &cubic, bool *isLinear) const;
 
-    bool isLinear(int startIndex, int endIndex) const { return fPts.isLinear(startIndex, endIndex); }
-
-    static int maxIntersections() { return kMaxIntersections; }
-
     bool monotonicInX() const { return fPts.monotonicInX(); }
 
     bool monotonicInY() const { return fPts.monotonicInY(); }
 
     void otherPts(int oddMan, const SkDPoint *endPt[2]) const { fPts.otherPts(oddMan, endPt); }
 
-    static int pointCount() { return kPointCount; }
-    static int pointLast() { return kPointLast; }
     SkDPoint ptAtT(double t) const;
 
-    static int RootsReal(double A, double B, double C, double t[2]) {
-        return SkDQuad::RootsReal(A, B, C, t);
-    }
-
-    static int RootsValidT(const double A, const double B, const double C, double s[2]) {
-        return SkDQuad::RootsValidT(A, B, C, s);
-    }
-
     SkDConic subDivide(double t1, double t2) const;
-    void subDivide(double t1, double t2, SkDConic *c) const { *c = this->subDivide(t1, t2); }
 
     static SkDConic SubDivide(const SkPoint a[kPointCount], SkScalar weight, double t1, double t2) {
         SkDConic conic;

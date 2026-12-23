@@ -10,8 +10,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-class SkOpAngle;
-class SkOpContour;
 class SkOpSegment;
 
 template <typename T> class SkTDArray;
@@ -83,8 +81,6 @@ class SkCoincidentSpans {
         this->setOppPtTStart(oppPtTStart);
     }
 
-    void setNext(SkCoincidentSpans *next) { fNext = next; }
-
   private:
     SkCoincidentSpans *fNext;
     const SkOpPtT *fCoinPtTStart;
@@ -96,8 +92,7 @@ class SkCoincidentSpans {
 class SkOpCoincidence {
   public:
     SkOpCoincidence(SkOpGlobalState *globalState)
-        : fHead(nullptr), fTop(nullptr), fGlobalState(globalState), fContinue(false),
-          fSpanDeleted(false), fPtAllocated(false), fCoinExtended(false), fSpanMerged(false) {
+        : fHead(nullptr), fTop(nullptr), fGlobalState(globalState) {
         globalState->setCoincidence(this);
     }
 
@@ -117,8 +112,6 @@ class SkOpCoincidence {
     void fixUp(SkOpPtT *deleted, const SkOpPtT *kept);
 
     SkOpGlobalState *globalState() { return fGlobalState; }
-
-    const SkOpGlobalState *globalState() const { return fGlobalState; }
 
     bool isEmpty() const { return !fHead && !fTop; }
 
@@ -169,10 +162,5 @@ class SkOpCoincidence {
     SkCoincidentSpans *fHead;
     SkCoincidentSpans *fTop;
     SkOpGlobalState *fGlobalState;
-    bool fContinue;
-    bool fSpanDeleted;
-    bool fPtAllocated;
-    bool fCoinExtended;
-    bool fSpanMerged;
 };
 } // namespace shaperesolver

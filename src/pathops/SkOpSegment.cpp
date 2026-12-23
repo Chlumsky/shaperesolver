@@ -74,7 +74,6 @@ SkOpAngle *SkOpSegment::activeAngleInner(SkOpSpanBase *start, SkOpSpanBase **sta
                 }
                 *done = false;
             }
-        } else {
         }
     }
     SkOpSpan *downSpan = start->prev();
@@ -91,7 +90,6 @@ SkOpAngle *SkOpSegment::activeAngleInner(SkOpSpanBase *start, SkOpSpanBase **sta
                 }
                 *done = false;
             }
-        } else {
         }
     }
     return nullptr;
@@ -823,8 +821,7 @@ bool SkOpSegment::markAndChaseWinding(SkOpSpanBase *start, SkOpSpanBase *end, in
         if (spanStart->windSum() != SK_MinS32) {
             if (this->operand() == other->operand()) {
                 if (spanStart->windSum() != winding || spanStart->oppSum() != oppWinding) {
-                    this->globalState()->setWindingFailed();
-                    return true; // ... but let it succeed anyway
+                    return true; // angles sorted incorrectly; let it succeed anyway
                 }
             } else {
                 FAIL_IF(spanStart->windSum() != oppWinding);
@@ -956,7 +953,6 @@ SkOpSegment *SkOpSegment::nextChase(SkOpSpanBase **startPtr, int *stepPtr, SkOpS
         return set_last(last, endSpan);
     }
 
-    //
     SkOpSpan *origMin = step < 0 ? origStart->prev() : origStart->upCast();
     SkOpSpan *foundMin = foundSpan->starter(otherEnd);
     if (foundMin->windValue() != origMin->windValue() || foundMin->oppValue() != origMin->oppValue()) {

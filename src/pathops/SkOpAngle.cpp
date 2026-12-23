@@ -118,7 +118,6 @@ bool SkOpAngle::after(SkOpAngle *test) {
     if (lrOrder >= 0 && ltOrder >= 0 && trOrder >= 0) {
         return COMPARE_RESULT(7, lrOrder ? (ltOrder & trOrder) : (ltOrder | trOrder));
     }
-    //
     // There's not enough information to sort. Get the pairs of angles in opposite planes.
     // If an order is < 0, the pair is already in an opposite plane. Check the remaining pairs.
     // FIXME : once all variants are understood, rewrite this more simply
@@ -131,9 +130,7 @@ bool SkOpAngle::after(SkOpAngle *test) {
         bool trOpposite = oppositePlanes(rh);
         return COMPARE_RESULT(9, trOpposite);
     } else if (lrOrder == 1 && trOrder == 1) {
-        //
         bool lrOpposite = lh->oppositePlanes(rh);
-        //
         return COMPARE_RESULT(10, lrOpposite);
     }
     // If a pair couldn't be ordered, there's not enough information to determine the sort.
@@ -185,7 +182,6 @@ int SkOpAngle::lineOnOneSide(const SkDPoint &origin, const SkDVector &line, cons
     std::array<double, 3> crosses;
     SkPath::Verb testVerb = test->segment()->verb();
     int iMax = SkPathOpsVerbToPoints(testVerb);
-    //
     const SkDCurve &testCurve = useOriginal ? test->fOriginalCurvePart : test->fPart.fCurve;
     for (int index = 1; index <= iMax; ++index) {
         double xy1 = line.fX * (testCurve[index].fY - origin.fY);
@@ -683,12 +679,7 @@ int SkOpAngle::findSector(SkPath::Verb verb, double x, double y) const {
         {{6, 3, 0}, {7, -1, 15}, {8, 11, 14}},   // abs(x) >  abs(y)
     };
     int sector = sedecimant[(xy >= 0) + (xy > 0)][(y >= 0) + (y > 0)][(x >= 0) + (x > 0)] * 2 + 1;
-    //
     return sector;
-}
-
-SkOpGlobalState *SkOpAngle::globalState() const {
-    return this->segment()->globalState();
 }
 
 // OPTIMIZE: if this loops to only one other angle, after first compare fails, insert on other side
@@ -726,7 +717,9 @@ bool SkOpAngle::insert(SkOpAngle *angle) {
     SkOpAngle *last = this;
     bool flipAmbiguity = false;
     do {
-        if (angle->after(last) ^ (angle->tangentsAmbiguous() & flipAmbiguity)) {
+        // Sequenced explicitly because after() can set the ambiguity flag.
+        const bool after = angle->after(last);
+        if (after ^ (angle->tangentsAmbiguous() & flipAmbiguity)) {
             last->fNext = angle;
             angle->fNext = next;
             break;
@@ -916,7 +909,7 @@ void SkOpAngle::set(SkOpSpanBase *start, SkOpSpanBase *end) {
     fComputedEnd = fEnd = end;
 
     fNext = nullptr;
-    fComputeSector = fComputedSector = fCheckCoincidence = fTangentsAmbiguous = false;
+    fComputeSector = fComputedSector = fTangentsAmbiguous = false;
     setSpans();
     setSector();
 }

@@ -9,27 +9,6 @@
 #include "SkPathWriter.h"
 
 namespace shaperesolver {
-void SkOpContour::toPath(SkPathWriter *path) const {
-    if (!this->count()) {
-        return;
-    }
-    const SkOpSegment *segment = &fHead;
-    do {
-        SkAssertResult(segment->addCurveTo(segment->head(), segment->tail(), path));
-    } while ((segment = segment->next()));
-    path->finishContour();
-    path->assemble();
-}
-
-void SkOpContour::toReversePath(SkPathWriter *path) const {
-    const SkOpSegment *segment = fTail;
-    do {
-        SkAssertResult(segment->addCurveTo(segment->tail(), segment->head(), path));
-    } while ((segment = segment->prev()));
-    path->finishContour();
-    path->assemble();
-}
-
 SkOpSpan *SkOpContour::undoneSpan() {
     SkOpSegment *testSegment = &fHead;
     do {

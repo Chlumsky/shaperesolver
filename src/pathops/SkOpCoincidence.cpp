@@ -635,7 +635,7 @@ bool SkOpCoincidence::addOrOverlap(SkOpSegment *coinSeg, SkOpSegment *oppSeg, do
             overlap->setOppPtTEnd(test->oppPtTEnd());
         }
         if (!fHead || !this->release(&fHead, test)) {
-            SkAssertResult(this->release(&fTop, test));
+            (void)this->release(&fTop, test);
         }
     }
     const SkOpPtT *cs = coinSeg->existing(coinTs, oppSeg);

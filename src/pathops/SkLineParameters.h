@@ -111,11 +111,6 @@ class SkLineParameters {
         fC = pts[s].fX * pts[e].fY - pts[e].fX * pts[s].fY;
     }
 
-    double quadPart(const SkDQuad &part) {
-        quadEndPoints(part);
-        return pointDistance(part[2]);
-    }
-
     double normalSquared() const { return fA * fA + fB * fB; }
 
     bool normalize() {
@@ -129,22 +124,6 @@ class SkLineParameters {
         fB *= reciprocal;
         fC *= reciprocal;
         return true;
-    }
-
-    void cubicDistanceY(const SkDCubic &pts, SkDCubic &distance) const {
-        double oneThird = 1 / 3.0;
-        for (int index = 0; index < 4; ++index) {
-            distance[index].fX = index * oneThird;
-            distance[index].fY = fA * pts[index].fX + fB * pts[index].fY + fC;
-        }
-    }
-
-    void quadDistanceY(const SkDQuad &pts, SkDQuad &distance) const {
-        double oneHalf = 1 / 2.0;
-        for (int index = 0; index < 3; ++index) {
-            distance[index].fX = index * oneHalf;
-            distance[index].fY = fA * pts[index].fX + fB * pts[index].fY + fC;
-        }
     }
 
     double controlPtDistance(const SkDCubic &pts, int index) const {

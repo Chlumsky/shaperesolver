@@ -11,9 +11,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-class SkOpCoincidence;
-class SkOpContour;
-class SkOpPtT;
 class SkOpSegment;
 class SkOpSpan;
 class SkOpSpanBase;
@@ -65,7 +62,6 @@ class SkOpAngle {
     bool endToSide(const SkOpAngle *rh, bool *inside) const;
     bool endsIntersect(SkOpAngle *);
     int findSector(SkPath::Verb verb, double x, double y) const;
-    SkOpGlobalState *globalState() const;
     int lineOnOneSide(const SkDPoint &origin, const SkDVector &line, const SkOpAngle *test,
                       bool useOriginal) const;
     int lineOnOneSide(const SkOpAngle *test, bool useOriginal);
@@ -96,9 +92,6 @@ class SkOpAngle {
     bool fUnorderable;
     bool fComputeSector;
     bool fComputedSector;
-    bool fCheckCoincidence;
     bool fTangentsAmbiguous;
-
-    friend class PathOpsAngleTester;
 };
 } // namespace shaperesolver

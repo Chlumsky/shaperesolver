@@ -130,9 +130,8 @@ void SkOpSegment::rayCheck(const SkOpRayHit &base, SkOpRayDir dir, SkOpRayHit **
         if (base.fSpan->segment() == this && approximately_equal(base.fT, t)) {
             continue;
         }
-        SkDVector slope;
+        SkDVector slope = {0, 0};
         SkPoint pt;
-
         bool valid = false;
         if (approximately_zero(t)) {
             pt = fPts[0];
@@ -267,7 +266,6 @@ bool SkOpSpan::sortableTop(SkOpContour *contourHead) {
             return false;
         }
         bool ccw = ccw_dxdy(hit->fSlope, dir);
-        //
         SkOpSpan *span = hit->fSpan;
         if (!span) {
             return false;
@@ -302,30 +300,21 @@ bool SkOpSpan::sortableTop(SkOpContour *contourHead) {
         if (spanSum == SK_MinS32) {
             span->setWindSum(windSum);
             sumSet = true;
-        } else {
-            // the need for this condition suggests that UseInnerWinding is flawed
-            // happened when last = 1 wind = -1
         }
         int oSpanSum = span->oppSum();
         int oppSum = SkOpSegment::UseInnerWinding(lastOpp, oppWind) ? oppWind : lastOpp;
         if (oSpanSum == SK_MinS32) {
             span->setOppSum(oppSum);
-        } else {
         }
         if (sumSet) {
-            if (this->globalState()->phase() == SkOpPhase::kFixWinding) {
-                hitSegment->contour()->setCcw(ccw);
-            } else {
-                (void)hitSegment->markAndChaseWinding(span, span->next(), windSum, oppSum, nullptr);
-                (void)hitSegment->markAndChaseWinding(span->next(), span, windSum, oppSum, nullptr);
-            }
+            (void)hitSegment->markAndChaseWinding(span, span->next(), windSum, oppSum, nullptr);
+            (void)hitSegment->markAndChaseWinding(span->next(), span, windSum, oppSum, nullptr);
         }
         if (operand) {
             using std::swap;
             swap(wind, oppWind);
         }
         last = &hit->fPt;
-        this->globalState()->bumpNested();
     }
     return true;
 }

@@ -12,10 +12,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-bool SkOpPtT::alias() const {
-    return this->span()->ptT() != this;
-}
-
 const SkOpPtT *SkOpPtT::active() const {
     if (!fDeleted) {
         return this;
@@ -35,17 +31,6 @@ bool SkOpPtT::contains(const SkOpPtT *check) const {
     const SkOpPtT *stopPtT = ptT;
     while ((ptT = ptT->next()) != stopPtT) {
         if (ptT == check) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool SkOpPtT::contains(const SkOpSegment *segment, const SkPoint &pt) const {
-    const SkOpPtT *ptT = this;
-    const SkOpPtT *stopPtT = ptT;
-    while ((ptT = ptT->next()) != stopPtT) {
-        if (ptT->fPt == pt && ptT->segment() == segment) {
             return true;
         }
     }
@@ -74,10 +59,6 @@ const SkOpPtT *SkOpPtT::contains(const SkOpSegment *check) const {
     return nullptr;
 }
 
-SkOpContour *SkOpPtT::contour() const {
-    return segment()->contour();
-}
-
 const SkOpPtT *SkOpPtT::find(const SkOpSegment *segment) const {
     const SkOpPtT *ptT = this;
     const SkOpPtT *stopPtT = ptT;
@@ -87,31 +68,16 @@ const SkOpPtT *SkOpPtT::find(const SkOpSegment *segment) const {
         }
         ptT = ptT->fNext;
     } while (stopPtT != ptT);
-    //
     return nullptr;
 }
 
-SkOpGlobalState *SkOpPtT::globalState() const {
-    return contour()->globalState();
-}
-
-void SkOpPtT::init(SkOpSpanBase *span, double t, const SkPoint &pt, bool duplicate) {
+void SkOpPtT::init(SkOpSpanBase *span, double t, const SkPoint &pt) {
     fT = t;
     fPt = pt;
     fSpan = span;
     fNext = this;
-    fDuplicatePt = duplicate;
     fDeleted = false;
     fCoincident = false;
-}
-
-bool SkOpPtT::onEnd() const {
-    const SkOpSpanBase *span = this->span();
-    if (span->ptT() != this) {
-        return false;
-    }
-    const SkOpSegment *segment = this->segment();
-    return span == segment->head() || span == segment->tail();
 }
 
 bool SkOpPtT::ptAlreadySeen(const SkOpPtT *check) const {
@@ -231,12 +197,11 @@ SkOpGlobalState *SkOpSpanBase::globalState() const {
 
 void SkOpSpanBase::initBase(SkOpSegment *segment, SkOpSpan *prev, double t, const SkPoint &pt) {
     fSegment = segment;
-    fPtT.init(this, t, pt, false);
+    fPtT.init(this, t, pt);
     fCoinEnd = this;
     fFromAngle = nullptr;
     fPrev = prev;
     fSpanAdds = 0;
-    fAligned = true;
     fChased = false;
 }
 
@@ -431,7 +396,6 @@ void SkOpSpan::release(const SkOpPtT *kept) {
 
 void SkOpSpan::setOppSum(int oppSum) {
     if (fOppSum != SK_MinS32 && fOppSum != oppSum) {
-        this->globalState()->setWindingFailed();
         return;
     }
 
@@ -440,7 +404,6 @@ void SkOpSpan::setOppSum(int oppSum) {
 
 void SkOpSpan::setWindSum(int windSum) {
     if (fWindSum != SK_MinS32 && fWindSum != windSum) {
-        this->globalState()->setWindingFailed();
         return;
     }
 

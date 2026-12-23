@@ -12,9 +12,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-class SkOpAngle;
-class SkOpCoincidence;
-class SkPathWriter;
 enum class SkOpRayDir;
 struct SkOpRayHit;
 
@@ -62,15 +59,9 @@ class SkOpContour {
 
     bool done() const { return fDone; }
 
-    const SkPoint &end() const { return fTail->pts()[SkPathOpsVerbToPoints(fTail->verb())]; }
-
     SkOpSpan *findSortableTop(SkOpContour *);
 
     SkOpSegment *first() { return &fHead; }
-
-    const SkOpSegment *first() const { return &fHead; }
-
-    void indentDump() const {}
 
     void init(SkOpGlobalState *globalState, bool operand, bool isXor) {
         fState = globalState;
@@ -78,25 +69,7 @@ class SkOpContour {
         fXor = isXor;
     }
 
-    int isCcw() const { return fCcw; }
-
     bool isXor() const { return fXor; }
-
-    void joinSegments() {
-        SkOpSegment *segment = &fHead;
-        SkOpSegment *next;
-        do {
-            next = segment->next();
-            segment->joinEnds(next ? next : &fHead);
-        } while ((segment = next));
-    }
-
-    void markAllDone() {
-        SkOpSegment *segment = &fHead;
-        do {
-            segment->markAllDone();
-        } while ((segment = segment->next()));
-    }
 
     bool missingCoincidence() {
         SkOpSegment *segment = &fHead;
@@ -132,13 +105,9 @@ class SkOpContour {
 
     SkOpContour *next() { return fNext; }
 
-    const SkOpContour *next() const { return fNext; }
-
     bool operand() const { return fOperand; }
 
     bool oppXor() const { return fOppXor; }
-
-    void outdentDump() const {}
 
     void rayCheck(const SkOpRayHit &base, SkOpRayDir dir, SkOpRayHit **hits, SkArenaAlloc *);
 
@@ -147,22 +116,7 @@ class SkOpContour {
         fNext = nullptr;
         fCount = 0;
         fDone = false;
-        fCcw = -1;
-        fReverse = false;
     }
-
-    void resetReverse() {
-        SkOpContour *next = this;
-        do {
-            if (!next->count()) {
-                continue;
-            }
-            next->fCcw = -1;
-            next->fReverse = false;
-        } while ((next = next->next()));
-    }
-
-    bool reversed() const { return fReverse; }
 
     void setBounds() {
         const SkOpSegment *segment = &fHead;
@@ -172,22 +126,11 @@ class SkOpContour {
         }
     }
 
-    void setCcw(int ccw) { fCcw = ccw; }
-
-    void setGlobalState(SkOpGlobalState *state) { fState = state; }
-
     void setNext(SkOpContour *contour) {
-        //
         fNext = contour;
     }
 
-    void setOperand(bool isOp) { fOperand = isOp; }
-
     void setOppXor(bool isOppXor) { fOppXor = isOppXor; }
-
-    void setReverse() { fReverse = true; }
-
-    void setXor(bool isXor) { fXor = isXor; }
 
     bool sortAngles() {
         SkOpSegment *segment = &fHead;
@@ -197,24 +140,6 @@ class SkOpContour {
         return true;
     }
 
-    const SkPoint &start() const { return fHead.pts()[0]; }
-
-    void toPartialBackward(SkPathWriter *path) const {
-        const SkOpSegment *segment = fTail;
-        do {
-            SkAssertResult(segment->addCurveTo(segment->tail(), segment->head(), path));
-        } while ((segment = segment->prev()));
-    }
-
-    void toPartialForward(SkPathWriter *path) const {
-        const SkOpSegment *segment = &fHead;
-        do {
-            SkAssertResult(segment->addCurveTo(segment->head(), segment->tail(), path));
-        } while ((segment = segment->next()));
-    }
-
-    void toReversePath(SkPathWriter *path) const;
-    void toPath(SkPathWriter *path) const;
     SkOpSpan *undoneSpan();
 
   protected:
@@ -223,12 +148,9 @@ class SkOpContour {
     SkOpSegment *fTail;
     SkOpContour *fNext;
     SkPathOpsBounds fBounds;
-    int fCcw;
     int fCount;
-    int fFirstSorted;
     bool fDone;    // set by find top segment
     bool fOperand; // true for the second argument to a binary operator
-    bool fReverse; // true if contour should be reverse written to path (used only by fix winding)
     bool fXor;     // set if original path had even-odd fill
     bool fOppXor;  // set if opposite path had even-odd fill
 };
@@ -245,16 +167,6 @@ class SkOpContourHead : public SkOpContour {
         }
         prev->setNext(contour);
         return contour;
-    }
-
-    void joinAllSegments() {
-        SkOpContour *next = this;
-        do {
-            if (!next->count()) {
-                continue;
-            }
-            next->joinSegments();
-        } while ((next = next->next()));
     }
 
     void remove(SkOpContour *contour) {

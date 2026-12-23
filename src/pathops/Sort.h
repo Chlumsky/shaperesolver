@@ -94,11 +94,6 @@ template <typename T, typename C> void SkTHeapSort(T array[], size_t count, cons
     }
 }
 
-/** Sorts the array of size count using comparator '<' using a Heap Sort algorithm. */
-template <typename T> void SkTHeapSort(T array[], size_t count) {
-    SkTHeapSort(array, count, [](const T &a, const T &b) { return a < b; });
-}
-
 ///////////////////////////////////////////////////////////////////////////////
 
 /** Sorts the array of size count using comparator lessThan using an Insertion Sort algorithm. */
@@ -201,5 +196,4 @@ template <typename T> void SkTQSort(T *begin, T *end) {
 template <typename T> void SkTQSort(T **begin, T **end) {
     SkTQSort(begin, end, [](const T *a, const T *b) { return *a < *b; });
 }
-
 } // namespace shaperesolver

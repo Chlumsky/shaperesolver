@@ -35,8 +35,6 @@ inline double sk_ieee_double_divide(double x, double y) {
         if (cond)                                                                                      \
             return nullptr;                                                                            \
     } while (false)
-#define SkAssertResult(expr) ((void)(expr))
-#define SK_INIT_TO_AVOID_WARNING = 0
 
 typedef float SkScalar;
 const int SK_MaxS32 = INT_MAX, SK_MinS32 = -INT_MAX, SK_NaN32 = INT_MIN;
@@ -54,8 +52,9 @@ template <class T> inline bool SkToBool(T v) {
 template <class T> inline T SkTAbs(T v) {
     return std::abs(v);
 }
-template <class T> inline T SkTPin(T x, T a, T b) {
-    return std::max(a, std::min(b, x));
+// The argument order makes NaN return the lower bound.
+template <class T> inline T SkTPin(T x, T lo, T hi) {
+    return std::max(lo, std::min(x, hi));
 }
 template <class T> inline bool SkIsNaN(T v) {
     return std::isnan(v);
@@ -83,12 +82,6 @@ template <class T, size_t N> constexpr size_t arrayCount(const std::array<T, N> 
 
 struct SkPoint {
     float fX, fY;
-    float x() const { return fX; }
-    float y() const { return fY; }
-    void set(float x, float y) {
-        fX = x;
-        fY = y;
-    }
     bool operator==(SkPoint b) const { return fX == b.fX && fY == b.fY; }
     bool operator!=(SkPoint b) const { return !(*this == b); }
     SkPoint operator-(SkPoint b) const { return {fX - b.fX, fY - b.fY}; }
@@ -296,7 +289,7 @@ class SkPath {
         Verb fVerb;
         const SkPoint *fPoints;
         const float *weight;
-        Iter(const SkPath &path, bool = false) : path(path), i(0), p(0), w(0) {}
+        explicit Iter(const SkPath &path) : path(path), i(0), p(0), w(0) {}
         Iter *next() {
             if (i == path.verbs.size())
                 return nullptr;

@@ -10,13 +10,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-int SkReduceOrder::reduce(const SkDLine &line) {
-    fLine[0] = line[0];
-    int different = line[0] != line[1];
-    fLine[1] = line[different];
-    return 1 + different;
-}
-
 static int coincident_line(const SkDQuad &quad, SkDQuad &reduction) {
     reduction[0] = reduction[1] = quad[0];
     return 1;

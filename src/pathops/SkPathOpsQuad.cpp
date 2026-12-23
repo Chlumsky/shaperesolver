@@ -338,24 +338,6 @@ SkDPoint SkDQuad::subDivide(const SkDPoint &a, const SkDPoint &c, double t1, dou
     return b;
 }
 
-/* classic one t subdivision */
-static void interp_quad_coords(const double *src, double *dst, double t) {
-    double ab = SkDInterp(src[0], src[2], t);
-    double bc = SkDInterp(src[2], src[4], t);
-    dst[0] = src[0];
-    dst[2] = ab;
-    dst[4] = SkDInterp(ab, bc, t);
-    dst[6] = bc;
-    dst[8] = src[4];
-}
-
-SkDQuadPair SkDQuad::chopAt(double t) const {
-    SkDQuadPair dst;
-    interp_quad_coords(&fPts[0].fX, &dst.pts[0].fX, t);
-    interp_quad_coords(&fPts[0].fY, &dst.pts[0].fY, t);
-    return dst;
-}
-
 static int valid_unit_divide(double numer, double denom, double *ratio) {
     if (numer < 0) {
         numer = -numer;
@@ -393,14 +375,6 @@ int SkDQuad::FindExtrema(const double src[], double tValue[1]) {
  * b =     2*B - 2*C
  * c =             C
  */
-void SkDQuad::SetABC(const double *quad, double *a, double *b, double *c) {
-    *a = quad[0];     // a = A
-    *b = 2 * quad[2]; // b =     2*B
-    *c = quad[4];     // c =             C
-    *b -= *c;         // b =     2*B -   C
-    *a -= *b;         // a = A - 2*B +   C
-    *b -= *c;         // b =     2*B - 2*C
-}
 
 int SkTQuad::intersectRay(SkIntersections *i, const SkDLine &line) const {
     return i->intersectRay(fQuad, line);

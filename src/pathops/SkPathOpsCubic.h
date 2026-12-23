@@ -11,7 +11,6 @@
 
 namespace shaperesolver {
 class SkIntersections;
-class SkOpGlobalState;
 struct SkDConic;
 struct SkDCubicPair;
 struct SkDLine;
@@ -39,8 +38,6 @@ struct SkDCubic {
         return v03.dot(v01) > 0 && v03.dot(v02) > 0 && v03.dot(v13) > 0 && v03.dot(v23) > 0;
     }
 
-    static bool IsConic() { return false; }
-
     const SkDPoint &operator[](int n) const { return fPts[n]; }
     SkDPoint &operator[](int n) { return fPts[n]; }
 
@@ -53,7 +50,6 @@ struct SkDCubic {
     int convexHull(char order[kPointCount]) const;
 
     SkDVector dxdyAtT(double t) const;
-    bool endsAreExtremaInXOrY() const;
     static int FindExtrema(const double src[], double tValue[2]);
     int findInflections(double tValues[2]) const;
 
@@ -69,12 +65,9 @@ struct SkDCubic {
     bool hullIntersects(const SkDQuad &c2, bool *isLinear) const;
     bool hullIntersects(const SkDPoint *pts, int ptCount, bool *isLinear) const;
     bool isLinear(int startIndex, int endIndex) const;
-    static int maxIntersections() { return kMaxIntersections; }
     bool monotonicInX() const;
     bool monotonicInY() const;
     void otherPts(int index, const SkDPoint *o1Pts[kPointCount - 1]) const;
-    static int pointCount() { return kPointCount; }
-    static int pointLast() { return kPointLast; }
     SkDPoint ptAtT(double t) const;
     static int RootsReal(double A, double B, double C, double D, double t[3]);
     static int RootsValidT(const double A, const double B, const double C, double D, double s[3]);
@@ -104,7 +97,6 @@ struct SkDCubic {
     }
 
     SkDCubic subDivide(double t1, double t2) const;
-    void subDivide(double t1, double t2, SkDCubic *c) const { *c = this->subDivide(t1, t2); }
 
     static SkDCubic SubDivide(const SkPoint a[kPointCount], double t1, double t2) {
         SkDCubic cubic;
@@ -118,9 +110,6 @@ struct SkDCubic {
         SkDCubic cubic;
         cubic.set(pts).subDivide(a, d, t1, t2, p);
     }
-
-    double top(const SkDCubic &dCurve, double startT, double endT, SkDPoint *topPt) const;
-    SkDQuad toQuad() const;
 
     static const int gPrecisionUnit;
     SkDPoint fPts[kPointCount];

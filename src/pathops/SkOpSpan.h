@@ -10,7 +10,6 @@
 
 namespace shaperesolver {
 class SkOpAngle;
-class SkOpCoincidence;
 class SkOpContour;
 class SkOpSegment;
 class SkOpSpan;
@@ -19,8 +18,6 @@ class SkOpSpanBase;
 // subset of op span used by terminal span (when t is equal to one)
 class SkOpPtT {
   public:
-    enum { kIsAlias = 1, kIsDuplicate = 1 };
-
     const SkOpPtT *active() const;
 
     void addOpp(SkOpPtT *opp, SkOpPtT *oppPrev) {
@@ -31,21 +28,15 @@ class SkOpPtT {
         oppPrev->fNext = oldNext;
     }
 
-    bool alias() const;
     bool coincident() const { return fCoincident; }
     bool contains(const SkOpPtT *) const;
-    bool contains(const SkOpSegment *, const SkPoint &) const;
     bool contains(const SkOpSegment *, double t) const;
     const SkOpPtT *contains(const SkOpSegment *) const;
-    SkOpContour *contour() const;
 
     bool deleted() const { return fDeleted; }
 
-    bool duplicate() const { return fDuplicatePt; }
-
     const SkOpPtT *find(const SkOpSegment *) const;
-    SkOpGlobalState *globalState() const;
-    void init(SkOpSpanBase *, double t, const SkPoint &, bool dup);
+    void init(SkOpSpanBase *, double t, const SkPoint &);
 
     void insert(SkOpPtT *span) {
         span->fNext = fNext;
@@ -55,8 +46,6 @@ class SkOpPtT {
     const SkOpPtT *next() const { return fNext; }
 
     SkOpPtT *next() { return fNext; }
-
-    bool onEnd() const;
 
     // returns nullptr if this is already in the opp ptT loop
     SkOpPtT *oppPrev(const SkOpPtT *opp) const {
@@ -118,7 +107,6 @@ class SkOpPtT {
     SkOpSpanBase *fSpan; // contains winding data
     SkOpPtT *fNext;      // intersection on opposite curve or alias on this curve
     bool fDeleted;       // set if removed from span list
-    bool fDuplicatePt;   // set if identical pt is somewhere in the next loop
     // below mutable since referrer is otherwise always const
     mutable bool fCoincident; // set if at some point a coincident span pointed here
 };
@@ -138,8 +126,6 @@ class SkOpSpanBase {
     bool chased() const { return fChased; }
 
     void checkForCollapsedCoincidence();
-
-    const SkOpSpanBase *coinEnd() const { return fCoinEnd; }
 
     Collapsed collapsed(double s, double e) const;
     bool contains(const SkOpSpanBase *) const;
@@ -193,8 +179,6 @@ class SkOpSpanBase {
 
     SkOpSegment *segment() const { return fSegment; }
 
-    void setAligned() { fAligned = true; }
-
     void setChased(bool chased) { fChased = chased; }
 
     void setFromAngle(SkOpAngle *angle) { fFromAngle = angle; }
@@ -215,24 +199,9 @@ class SkOpSpanBase {
         return result->upCast();
     }
 
-    SkOpSpan *starter(SkOpSpanBase **endPtr) {
-        SkOpSpanBase *end = *endPtr;
-
-        SkOpSpanBase *result;
-        if (t() < end->t()) {
-            result = this;
-        } else {
-            result = end;
-            *endPtr = this;
-        }
-        return result->upCast();
-    }
-
     int step(const SkOpSpanBase *end) const { return t() < end->t() ? 1 : -1; }
 
     double t() const { return fPtT.fT; }
-
-    void unaligned() { fAligned = false; }
 
     SkOpSpan *upCast() { return (SkOpSpan *)this; }
 
@@ -243,8 +212,6 @@ class SkOpSpanBase {
     const SkOpSpan *upCastable() const { return final() ? nullptr : upCast(); }
 
   private:
-    void alignInner();
-
   protected:                // no direct access to internals to avoid treating a span base as a span
     SkOpPtT fPtT;           // list of points and t values associated with the start of this span
                             // : Performance: +7.4%, +10.9%, +7.2%, +14.4% on pathops_simplify_rects
@@ -255,7 +222,6 @@ class SkOpSpanBase {
     SkOpAngle *fFromAngle;  // points to next angle from span start to end
     SkOpSpan *fPrev;        // previous intersection point
     int fSpanAdds;          // number of times intersections have been added to span
-    bool fAligned;
     bool fChased; // set after span has been added to chase array
                   // number of pt/t pairs added
 
@@ -269,14 +235,6 @@ class SkOpSpan : public SkOpSpanBase {
             return true;
         }
         return false;
-    }
-
-    bool clearCoincident() {
-        if (fCoincident == this) {
-            return false;
-        }
-        fCoincident = this;
-        return true;
     }
 
     int computeWindSum();
@@ -309,8 +267,6 @@ class SkOpSpan : public SkOpSpanBase {
 
     bool isCanceled() const { return fWindValue == 0 && fOppValue == 0; }
 
-    bool isCoincident() const { return fCoincident != this; }
-
     void markAdded() { fAlreadyAdded = true; }
 
     SkOpSpanBase *next() const { return fNext; }
@@ -320,8 +276,6 @@ class SkOpSpan : public SkOpSpanBase {
     int oppValue() const { return fOppValue; }
 
     void release(const SkOpPtT *);
-
-    SkOpPtT *setCoinStart(SkOpSpan *oldCoinStart, SkOpSegment *oppSegment);
 
     void setDone(bool done) { fDone = done; }
 

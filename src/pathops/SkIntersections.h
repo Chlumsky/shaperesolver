@@ -15,7 +15,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-struct SkDRect;
 
 class SkIntersections {
   public:
@@ -128,11 +127,7 @@ class SkIntersections {
         return intersect(aLine, bLine);
     }
 
-    bool nearlySame(int index) const { return fNearlySame[index]; }
-
     const SkDPoint &pt(int index) const { return fPt[index]; }
-
-    const SkDPoint &pt2(int index) const { return fPt2[index]; }
 
     int quadHorizontal(const SkPoint a[3], SkScalar left, SkScalar right, SkScalar y, bool flipped) {
         SkDQuad quad;
@@ -163,42 +158,16 @@ class SkIntersections {
         sk_bzero(fIsCoincident, sizeof(fIsCoincident));
     }
 
-    void set(bool swap, int tIndex, double t) { fT[(int)swap][tIndex] = t; }
-
     void setMax(int max) { fMax = max; }
-
-    void swap() { fSwap ^= true; }
-
-    bool swapped() const { return fSwap; }
 
     int used() const { return fUsed; }
 
-    void downDepth() {}
-
-    bool unBumpT(int index) {
-        fT[0][index] = fT[0][index] * (1 + BUMP_EPSILON * 2) - BUMP_EPSILON;
-        if (!between(0, fT[0][index], 1)) {
-            fUsed = 0;
-            return false;
-        }
-        return true;
-    }
-
-    void upDepth() {}
-
-    void alignQuadPts(const SkPoint a[3], const SkPoint b[3]);
-    int cleanUpCoincidence();
     int closestTo(double rangeStart, double rangeEnd, const SkDPoint &testPt, double *dist) const;
-    void cubicInsert(double one, double two, const SkDPoint &pt, const SkDCubic &c1,
-                     const SkDCubic &c2);
     void flip();
     int horizontal(const SkDLine &, double left, double right, double y, bool flipped);
     int horizontal(const SkDQuad &, double left, double right, double y, bool flipped);
-    int horizontal(const SkDQuad &, double left, double right, double y, double tRange[2]);
-    int horizontal(const SkDCubic &, double y, double tRange[3]);
     int horizontal(const SkDConic &, double left, double right, double y, bool flipped);
     int horizontal(const SkDCubic &, double left, double right, double y, bool flipped);
-    int horizontal(const SkDCubic &, double left, double right, double y, double tRange[3]);
     static double HorizontalIntercept(const SkDLine &line, double y);
     static int HorizontalIntercept(const SkDQuad &quad, SkScalar y, double *roots);
     static int HorizontalIntercept(const SkDConic &conic, SkScalar y, double *roots);
@@ -237,18 +206,7 @@ class SkIntersections {
     static int VerticalIntercept(const SkDQuad &quad, SkScalar x, double *roots);
     static int VerticalIntercept(const SkDConic &conic, SkScalar x, double *roots);
 
-    int depth() const { return 0; }
-
-    enum DebugLoop {
-        kIterations_DebugLoop,
-        kCoinCheck_DebugLoop,
-        kComputePerp_DebugLoop,
-    };
-
   private:
-    bool cubicCheckCoincidence(const SkDCubic &c1, const SkDCubic &c2);
-    bool cubicExactEnd(const SkDCubic &cubic1, bool start, const SkDCubic &cubic2);
-    void cubicNearEnd(const SkDCubic &cubic1, bool start, const SkDCubic &cubic2, const SkDRect &);
     void cleanUpParallelLines(bool parallel);
     void computePoints(const SkDLine &line, int used);
 

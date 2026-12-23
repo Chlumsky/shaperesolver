@@ -64,7 +64,6 @@ SkTSpan *SkTSect::addFollowing(SkTSpan *prior) {
     }
     result->resetBounds(fCurve);
     // world may not be consistent to call validate here
-    result->validate();
     return result;
 }
 
@@ -78,7 +77,6 @@ void SkTSect::addForPerp(SkTSpan *span, double t) {
         opp->addBounded(span, &fHeap);
         span->addBounded(opp, &fHeap);
     }
-    this->validate();
 }
 
 double SkTSpan::closestBoundedT(const SkDPoint &pt) const {
@@ -200,14 +198,7 @@ bool SkTSpan::linearsIntersect(SkTSpan *span) {
     }
 
     result = span->linearIntersects(*fPart);
-    //
     return SkToBool(result);
-}
-
-double SkTSpan::linearT(const SkDPoint &pt) const {
-    SkDVector len = this->pointLast() - this->pointFirst();
-    return fabs(len.fX) > fabs(len.fY) ? (pt.fX - this->pointFirst().fX) / len.fX
-                                       : (pt.fY - this->pointFirst().fY) / len.fY;
 }
 
 int SkTSpan::linearIntersects(const SkTCurve &q2) const {
@@ -373,7 +364,6 @@ bool SkTSpan::splitAt(SkTSpan *work, double t, SkArenaAlloc *heap) {
     if (fNext) {
         fNext->fPrev = this;
     }
-    this->validate();
     SkTSpanBounded *bounded = work->fBounded;
     fBounded = nullptr;
     while (bounded) {
@@ -386,21 +376,6 @@ bool SkTSpan::splitAt(SkTSpan *work, double t, SkArenaAlloc *heap) {
         bounded = bounded->fNext;
     }
     return true;
-}
-
-void SkTSpan::validate() const {}
-
-void SkTSpan::validateBounded() const {}
-
-void SkTSpan::validatePerpT(double oppT) const {
-    const SkTSpanBounded *testBounded = fBounded;
-    while (testBounded) {
-        const SkTSpan *overlap = testBounded->fBounded;
-        if (precisely_between(overlap->fStartT, oppT, overlap->fEndT)) {
-            return;
-        }
-        testBounded = testBounded->fNext;
-    }
 }
 
 SkTSect::SkTSect(const SkTCurve &c
@@ -528,11 +503,7 @@ bool SkTSect::coincidentCheck(SkTSect *sect2) {
         if (consecutive < COINCIDENT_SPAN_COUNT) {
             continue;
         }
-        this->validate();
-        sect2->validate();
         this->computePerpendiculars(sect2, first, last);
-        this->validate();
-        sect2->validate();
         // check to see if a range of points are on the curve
         SkTSpan *coinStart = first;
         do {
@@ -707,8 +678,8 @@ bool SkTSect::extractCoincident(SkTSect *sect2, SkTSpan *first, SkTSpan *last, S
     }
     // march outwards to find limit of coincidence from here to previous and next spans
     double startT = first->fStartT;
-    double oppStartT SK_INIT_TO_AVOID_WARNING;
-    double oppEndT SK_INIT_TO_AVOID_WARNING;
+    double oppStartT = 0;
+    double oppEndT = 0;
     SkTSpan *prev = first->fPrev;
 
     SkTSpan *oppFirst = first->findOppT(first->fCoinStart.perpT());
@@ -759,8 +730,6 @@ bool SkTSect::extractCoincident(SkTSect *sect2, SkTSpan *first, SkTSpan *last, S
         return true;
     }
     // reduce coincident runs to single entries
-    this->validate();
-    sect2->validate();
     bool deleteEmptySpans = this->updateBounded(first, last, oppFirst);
     deleteEmptySpans |= sect2->updateBounded(oppFirst, oppLast, first);
     this->removeSpanRange(first, last);
@@ -780,8 +749,6 @@ bool SkTSect::extractCoincident(SkTSect *sect2, SkTSpan *first, SkTSpan *last, S
         oppFirst->fEndT = oppEndT;
         oppFirst->resetBounds(sect2->fCurve);
     }
-    this->validateBounded();
-    sect2->validateBounded();
     last = first->fNext;
     if (!this->removeCoincident(first, false)) {
         return false;
@@ -795,8 +762,6 @@ bool SkTSect::extractCoincident(SkTSect *sect2, SkTSpan *first, SkTSpan *last, S
             return false;
         }
     }
-    this->validate();
-    sect2->validate();
     *result = last && !last->fDeleted && fHead && sect2->fHead ? last : nullptr;
     return true;
 }
@@ -955,8 +920,8 @@ int SkTSect::linesIntersect(SkTSpan *span, SkTSect *opp, SkTSpan *oppSpan, SkInt
     do {
         // pick the closest pair of points
         double closest = DBL_MAX;
-        int closeIndex SK_INIT_TO_AVOID_WARNING;
-        int oppCloseIndex SK_INIT_TO_AVOID_WARNING;
+        int closeIndex = 0;
+        int oppCloseIndex = 0;
         for (int index = 0; index < oppRayI.used(); ++index) {
             if (!roughly_between(span->fStartT, oppRayI[0][index], span->fEndT)) {
                 continue;
@@ -1083,21 +1048,6 @@ bool SkTSect::markSpanGone(SkTSpan *span) {
     return true;
 }
 
-bool SkTSect::matchedDirection(double t, const SkTSect *sect2, double t2) const {
-    SkDVector dxdy = this->fCurve.dxdyAtT(t);
-    SkDVector dxdy2 = sect2->fCurve.dxdyAtT(t2);
-    return dxdy.dot(dxdy2) >= 0;
-}
-
-void SkTSect::matchedDirCheck(double t, const SkTSect *sect2, double t2, bool *calcMatched,
-                              bool *oppMatched) const {
-    if (*calcMatched) {
-    } else {
-        *oppMatched = this->matchedDirection(t, sect2, t2);
-        *calcMatched = true;
-    }
-}
-
 void SkTSect::mergeCoincidence(SkTSect *sect2) {
     double smallLimit = 0;
     do {
@@ -1148,22 +1098,11 @@ void SkTSect::mergeCoincidence(SkTSect *sect2) {
             smaller->fCoinEnd = larger->fCoinEnd;
             if (largerPrior) {
                 largerPrior->fNext = larger->fNext;
-                largerPrior->validate();
             } else {
                 fCoincident = larger->fNext;
             }
         }
     } while (true);
-}
-
-SkTSpan *SkTSect::prev(SkTSpan *span) const {
-    SkTSpan *result = nullptr;
-    SkTSpan *test = fHead;
-    while (span != test) {
-        result = test;
-        test = test->fNext;
-    }
-    return result;
 }
 
 void SkTSect::recoverCollapsed() {
@@ -1189,7 +1128,7 @@ void SkTSect::removeAllBut(const SkTSpan *keep, SkTSpan *span, SkTSect *opp) {
         const SkTSpanBounded *next = testBounded->fNext;
         // may have been deleted when opp did 'remove all but'
         if (bounded != keep && !bounded->fDeleted) {
-            SkAssertResult(span->removeBounded(bounded));
+            (void)span->removeBounded(bounded);
             if (bounded->removeBounded(span)) {
                 opp->removeSpan(bounded);
             }
@@ -1266,7 +1205,6 @@ void SkTSect::removeSpanRange(SkTSpan *first, SkTSpan *last) {
     }
     first->fNext = final;
     // world may not be ready for validation here
-    first->validate();
 }
 
 bool SkTSect::removeSpans(SkTSpan *span, SkTSect *opp) {
@@ -1358,7 +1296,6 @@ bool SkTSect::unlinkSpan(SkTSpan *span) {
                 return false;
             }
             // world may not be ready for validate here
-            next->validate();
         }
     } else {
         fHead = next;
@@ -1381,10 +1318,6 @@ bool SkTSect::updateBounded(SkTSpan *first, SkTSpan *last, SkTSpan *oppFirst) {
     // cannot call validate until remove span range is called
     return deleteSpan;
 }
-
-void SkTSect::validate() const {}
-
-void SkTSect::validateBounded() const {}
 
 int SkTSect::EndsEqual(const SkTSect *sect1, const SkTSect *sect2, SkIntersections *intersections) {
     int zeroOneSet = 0;
@@ -1546,7 +1479,6 @@ void SkTSect::BinarySearch(SkTSect *sect1, SkTSect *sect2, SkIntersections *inte
     SkTSpan *span1 = sect1->fHead;
     SkTSpan *span2 = sect2->fHead;
     int oppSect, sect = sect1->intersects(span1, sect2, span2, &oppSect);
-    //
     if (!sect) {
         return;
     }
@@ -1558,8 +1490,8 @@ void SkTSect::BinarySearch(SkTSect *sect1, SkTSect *sect2, SkIntersections *inte
     span2->addBounded(span1, &sect2->fHeap);
     const int kMaxCoinLoopCount = 8;
     int coinLoopCount = kMaxCoinLoopCount;
-    double start1s SK_INIT_TO_AVOID_WARNING;
-    double start1e SK_INIT_TO_AVOID_WARNING;
+    double start1s = 0;
+    double start1e = 0;
     do {
         // find the largest bounds
         SkTSpan *largest1 = sect1->boundsMax();
@@ -1612,8 +1544,6 @@ void SkTSect::BinarySearch(SkTSect *sect1, SkTSect *sect2, SkIntersections *inte
                 return;
             }
         }
-        sect1->validate();
-        sect2->validate();
         // if there are 9 or more continuous spans on both sects, suspect coincidence
         if (sect1->fActiveCount >= COINCIDENT_SPAN_COUNT &&
             sect2->fActiveCount >= COINCIDENT_SPAN_COUNT) {
@@ -1624,8 +1554,6 @@ void SkTSect::BinarySearch(SkTSect *sect1, SkTSect *sect2, SkIntersections *inte
             if (!sect1->coincidentCheck(sect2)) {
                 return;
             }
-            sect1->validate();
-            sect2->validate();
             if (!--coinLoopCount && sect1->fHead && sect2->fHead) {
                 /* All known working cases resolve in two tries. Sadly, cubicConicTests[0]
                    gets stuck in a loop. It adds an extension to allow a coincident end
@@ -1633,8 +1561,6 @@ void SkTSect::BinarySearch(SkTSect *sect1, SkTSect *sect2, SkIntersections *inte
                    the bounding box of the extension does not intersect the original curve,
                    so the extension is discarded, only to be added again the next time around. */
                 sect1->coincidentForce(sect2, start1s, start1e);
-                sect1->validate();
-                sect2->validate();
             }
         }
         if (sect1->fActiveCount >= COINCIDENT_SPAN_COUNT &&
@@ -1650,8 +1576,6 @@ void SkTSect::BinarySearch(SkTSect *sect1, SkTSect *sect2, SkIntersections *inte
             if (!sect1->removeByPerpendicular(sect2)) {
                 return;
             }
-            sect1->validate();
-            sect2->validate();
             if (sect1->collapsed() > sect1->fCurve.maxIntersections()) {
                 break;
             }

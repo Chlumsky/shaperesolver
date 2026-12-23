@@ -107,7 +107,7 @@ SkOpSegment *FindChase(SkTDArray<SkOpSpanBase *> *chase, SkOpSpanBase **startPtr
         if (winding == SK_MinS32) {
             continue;
         }
-        int sumWinding SK_INIT_TO_AVOID_WARNING;
+        int sumWinding = 0;
         if (sortable) {
             segment = angle->segment();
             sumWinding = segment->updateWindingReverse(angle);
@@ -118,7 +118,7 @@ SkOpSegment *FindChase(SkTDArray<SkOpSpanBase *> *chase, SkOpSpanBase **startPtr
             segment = angle->segment();
             SkOpSpanBase *start = angle->start();
             SkOpSpanBase *end = angle->end();
-            int maxWinding SK_INIT_TO_AVOID_WARNING;
+            int maxWinding = 0;
             if (sortable) {
                 segment->setUpWinding(start, end, &maxWinding, &sumWinding);
             }
@@ -131,7 +131,7 @@ SkOpSegment *FindChase(SkTDArray<SkOpSpanBase *> *chase, SkOpSpanBase **startPtr
                 // OPTIMIZATION: should this also add to the chase?
                 if (sortable) {
                     // TODO: add error handling
-                    SkAssertResult(segment->markAngle(maxWinding, sumWinding, angle, nullptr));
+                    (void)segment->markAngle(maxWinding, sumWinding, angle, nullptr);
                 }
             }
         }
@@ -141,6 +141,17 @@ SkOpSegment *FindChase(SkTDArray<SkOpSpanBase *> *chase, SkOpSpanBase **startPtr
         }
     }
     return nullptr;
+}
+
+int64_t StepLimit(SkOpContourHead *contourHead) {
+    int64_t steps = 1000000;
+    for (SkOpContour *contour = contourHead; contour; contour = contour->next()) {
+        SkOpSegment *segment = contour->count() ? contour->first() : nullptr;
+        for (; segment; segment = segment->next()) {
+            steps += 16 * int64_t(segment->count());
+        }
+    }
+    return steps;
 }
 
 bool SortContourList(SkOpContourHead **contourList, bool evenOdd, bool oppEvenOdd) {

@@ -12,15 +12,12 @@
 
 namespace shaperesolver {
 class SkIntersections;
-class SkOpGlobalState;
 struct SkDConic;
 struct SkDLine;
 struct SkDQuad;
 struct SkDRect;
 
 struct SkDQuadPair {
-    const SkDQuad &first() const { return (const SkDQuad &)pts[0]; }
-    const SkDQuad &second() const { return (const SkDQuad &)pts[2]; }
     SkDPoint pts[5];
 };
 
@@ -42,13 +39,6 @@ struct SkDQuad {
         return v02.dot(v01) > 0 && v02.dot(v12) > 0;
     }
 
-    SkDQuad flip() const {
-        SkDQuad result = {{fPts[2], fPts[1], fPts[0]}};
-        return result;
-    }
-
-    static bool IsConic() { return false; }
-
     const SkDQuad &set(const SkPoint pts[kPointCount]) {
         fPts[0] = pts[0];
         fPts[1] = pts[1];
@@ -62,7 +52,6 @@ struct SkDQuad {
 
     static int AddValidTs(double s[], int realRoots, double *t);
     void align(int endIndex, SkDPoint *dstPt) const;
-    SkDQuadPair chopAt(double t) const;
     SkDVector dxdyAtT(double t) const;
     static int FindExtrema(const double src[], double tValue[1]);
 
@@ -70,30 +59,19 @@ struct SkDQuad {
      *  Return the number of valid roots (0 < root < 1) for this cubic intersecting the
      *  specified horizontal line.
      */
-    int horizontalIntersect(double yIntercept, double roots[2]) const;
 
     bool hullIntersects(const SkDQuad &, bool *isLinear) const;
     bool hullIntersects(const SkDConic &, bool *isLinear) const;
     bool hullIntersects(const SkDCubic &, bool *isLinear) const;
     bool isLinear(int startIndex, int endIndex) const;
-    static int maxIntersections() { return kMaxIntersections; }
     bool monotonicInX() const;
     bool monotonicInY() const;
     void otherPts(int oddMan, const SkDPoint *endPt[2]) const;
-    static int pointCount() { return kPointCount; }
-    static int pointLast() { return kPointLast; }
     SkDPoint ptAtT(double t) const;
     static int RootsReal(double A, double B, double C, double t[2]);
     static int RootsValidT(const double A, const double B, const double C, double s[2]);
-    static void SetABC(const double *quad, double *a, double *b, double *c);
     SkDQuad subDivide(double t1, double t2) const;
-    void subDivide(double t1, double t2, SkDQuad *quad) const { *quad = this->subDivide(t1, t2); }
 
-    static SkDQuad SubDivide(const SkPoint a[kPointCount], double t1, double t2) {
-        SkDQuad quad;
-        quad.set(a);
-        return quad.subDivide(t1, t2);
-    }
     SkDPoint subDivide(const SkDPoint &a, const SkDPoint &c, double t1, double t2) const;
     static SkDPoint SubDivide(const SkPoint pts[kPointCount], const SkDPoint &a, const SkDPoint &c,
                               double t1, double t2) {
@@ -106,7 +84,6 @@ struct SkDQuad {
      *  Return the number of valid roots (0 < root < 1) for this cubic intersecting the
      *  specified vertical line.
      */
-    int verticalIntersect(double xIntercept, double roots[2]) const;
 
     // : union.
 };

@@ -30,8 +30,6 @@ class SkIntersectionHelper {
 
     const SkPathOpsBounds &bounds() const { return fSegment->bounds(); }
 
-    SkOpContour *contour() const { return fSegment->contour(); }
-
     void init(SkOpContour *contour) { fSegment = contour->first(); }
 
     SkScalar left() const { return bounds().fLeft; }

@@ -106,39 +106,69 @@ bool SkPath::isConvex() const {
     return true;
 }
 
+// Follows SkPathPriv::IsRectContour case by case. The accepted set matters
+// because rectangle intersection bypasses the general algorithm.
 bool SkPath::isRect(SkRect *out) const {
-    if (pts.size() < 4 || verbs.front() != kMove_Verb)
+    if (pts.size() < 4 || verbs.size() < 4)
         return false;
-    for (size_t i = 1; i < verbs.size(); ++i)
-        if (verbs[i] != kLine_Verb && !(i + 1 == verbs.size() && verbs[i] == kClose_Verb))
-            return false;
-    SkPoint start = pts.front();
-    out->setLTRB(start.fX, start.fY, start.fX, start.fY);
-    // Consecutive collinear segments may subdivide a side. A reversal
-    // retraces it, even when the reversal straddles the contour start.
-    int prev = -1, first = -1, corners = 0;
-    for (size_t i = 0; i < pts.size(); ++i) {
-        SkPoint a = pts[i], b = pts[(i + 1) % pts.size()];
-        if (a == b)
-            continue;
-        if (a.fX != b.fX && a.fY != b.fY)
-            return false;
-        int d = a.fX == b.fX ? (a.fY < b.fY ? 1 : 3) : (a.fX < b.fX ? 0 : 2);
-        if (first < 0) {
-            first = d;
-        } else if (d != prev) {
-            if ((d ^ prev) == 2 || ++corners > 4)
+    int corners = 0, directions[4] = {};
+    SkPoint lineStart = {}, firstCorner = {}, thirdCorner = {};
+    const SkPoint *next = pts.data(), *first = next, *last = next;
+    bool closedOrMoved = false, autoClose = false;
+    const auto closesDiagonally = [&] { return first->fX != last->fX && first->fY != last->fY; };
+    for (unsigned char verb : verbs) {
+        if (verb == kMove_Verb) {
+            // Moves before the first side and after the last one are harmless.
+            if (!corners)
+                first = next;
+            else if (closesDiagonally())
                 return false;
+            lineStart = *next++;
+            closedOrMoved = true;
+            continue;
         }
-        prev = d;
-        out->fLeft = std::min(out->left(), a.fX);
-        out->fTop = std::min(out->top(), a.fY);
-        out->fRight = std::max(out->right(), a.fX);
-        out->fBottom = std::max(out->bottom(), a.fY);
+        if (verb != kLine_Verb && verb != kClose_Verb)
+            return false;
+        if (verb == kClose_Verb)
+            autoClose = true;
+        else
+            last = next++;
+        const SkPoint lineEnd = verb == kClose_Verb ? *first : *last;
+        const SkPoint delta = lineEnd - lineStart;
+        if ((delta.fX && delta.fY) || !SkIsFinite(delta.fX, delta.fY))
+            return false;
+        if (lineStart == lineEnd)
+            continue;
+        // Opposite directions differ by two.
+        const int direction = (delta.fX != 0) + 2 * (delta.fX > 0 || delta.fY > 0);
+        if (!corners) {
+            directions[corners++] = direction;
+            closedOrMoved = false;
+            lineStart = lineEnd;
+            continue;
+        }
+        if (closedOrMoved)
+            return false;
+        if (autoClose && direction == directions[0])
+            continue;
+        closedOrMoved = autoClose;
+        if (direction != directions[corners - 1]) {
+            if (corners == 4 || (corners > 1 && (directions[corners - 2] ^ direction) != 2))
+                return false;
+            directions[corners++] = direction;
+            if (corners == 2)
+                firstCorner = lineStart;
+            else if (corners == 3)
+                thirdCorner = lineEnd;
+        } else if (corners == 3 && verb == kLine_Verb)
+            thirdCorner = lineEnd;
+        lineStart = lineEnd;
     }
-    if ((first ^ prev) == 2)
+    if (corners < 3 || closesDiagonally())
         return false;
-    return corners + (first != prev) == 4 && out->width() > 0 && out->height() > 0;
+    const SkPoint opposite[] = {firstCorner, thirdCorner};
+    out->setBounds(opposite);
+    return true;
 }
 
 SkPath SkPath::Rect(const SkRect &r) {

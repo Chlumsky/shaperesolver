@@ -180,20 +180,6 @@ bool AlmostLessOrEqualUlps(float a, float b) {
     return less_or_equal_ulps(a, b, UlpsEpsilon);
 }
 
-int UlpsDistance(float a, float b) {
-    int32_t floatIntA, floatIntB;
-    memcpy(&floatIntA, &a, sizeof(int32_t));
-    memcpy(&floatIntB, &b, sizeof(int32_t));
-    // Different signs means they do not match.
-    if ((floatIntA < 0) != (floatIntB < 0)) {
-        // Check for equality to make sure +0 == -0
-        return a == b ? 0 : SK_MaxS32;
-    }
-    // Find the difference in ULPs.
-    return SkTAbs(floatIntA - floatIntB);
-}
-
 SkOpGlobalState::SkOpGlobalState(SkOpContourHead *head, SkArenaAlloc *allocator)
-    : fAllocator(allocator), fCoincidence(nullptr), fContourHead(head), fNested(0),
-      fAllocatedOpSpan(false), fWindingFailed(false), fPhase(SkOpPhase::kIntersecting) {}
+    : fAllocator(allocator), fCoincidence(nullptr), fContourHead(head), fAllocatedOpSpan(false) {}
 } // namespace shaperesolver

@@ -15,7 +15,6 @@ namespace shaperesolver {
 class SkIntersections;
 class SkTSect;
 class SkTSpan;
-struct SkDLine;
 
 class SkTCoincident {
   public:
@@ -80,7 +79,6 @@ class SkTSpan {
     bool isBounded() const { return fBounded != nullptr; }
 
     bool linearsIntersect(SkTSpan *span);
-    double linearT(const SkDPoint &) const;
 
     void markCoincident() {
         fCoinStart.markCoincident();
@@ -121,10 +119,6 @@ class SkTSpan {
     int hullCheck(const SkTSpan *opp, bool *start, bool *oppStart);
     int linearIntersects(const SkTCurve &) const;
     SkTSpan *oppT(double t) const;
-
-    void validate() const;
-    void validateBounded() const;
-    void validatePerpT(double oppT) const;
 
     SkTCurve *fPart;
     SkTCoincident fCoinStart;
@@ -185,17 +179,12 @@ class SkTSect {
     bool extractCoincident(SkTSect *sect2, SkTSpan *first, SkTSpan *last, SkTSpan **result);
     SkTSpan *findCoincidentRun(SkTSpan *first, SkTSpan **lastPtr);
     int intersects(SkTSpan *span, SkTSect *opp, SkTSpan *oppSpan, int *oppResult);
-    bool isParallel(const SkDLine &thisLine, const SkTSect *opp) const;
     int linesIntersect(SkTSpan *span, SkTSect *opp, SkTSpan *oppSpan, SkIntersections *);
     bool markSpanGone(SkTSpan *span);
-    bool matchedDirection(double t, const SkTSect *sect2, double t2) const;
-    void matchedDirCheck(double t, const SkTSect *sect2, double t2, bool *calcMatched,
-                         bool *oppMatched) const;
     void mergeCoincidence(SkTSect *sect2);
 
     const SkDPoint &pointLast() const { return fCurve[fCurve.pointLast()]; }
 
-    SkTSpan *prev(SkTSpan *) const;
     bool removeByPerpendicular(SkTSect *opp);
     void recoverCollapsed();
     bool removeCoincident(SkTSpan *span, bool isBetween);
@@ -212,8 +201,6 @@ class SkTSect {
     bool trim(SkTSpan *span, SkTSect *opp);
     bool unlinkSpan(SkTSpan *span);
     bool updateBounded(SkTSpan *first, SkTSpan *last, SkTSpan *oppFirst);
-    void validate() const;
-    void validateBounded() const;
 
     // : Performance: +2.5% on pathops_join.
     const SkTCurve &fCurve;

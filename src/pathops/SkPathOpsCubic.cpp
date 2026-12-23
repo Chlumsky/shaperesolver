@@ -129,12 +129,6 @@ void SkDCubic::Coefficients(const double *src, double *A, double *B, double *C, 
     *C -= 3 * *D;          // C = -3*a + 3*b
 }
 
-bool SkDCubic::endsAreExtremaInXOrY() const {
-    return (between(fPts[0].fX, fPts[1].fX, fPts[3].fX) &&
-            between(fPts[0].fX, fPts[2].fX, fPts[3].fX)) ||
-           (between(fPts[0].fY, fPts[1].fY, fPts[3].fY) && between(fPts[0].fY, fPts[2].fY, fPts[3].fY));
-}
-
 // Do a quick reject by rotating all points relative to a line formed by
 // a pair of one cubic's points. If the 2nd cubic's points
 // are on the line or on the opposite side from the 1st cubic's 'odd man', the
@@ -688,21 +682,6 @@ bool SkDCubic::toFloatPoints(SkPoint *pts) const {
         }
     }
     return SkIsFinite(&pts->fX, kPointCount * 2);
-}
-
-double SkDCubic::top(const SkDCubic &dCurve, double startT, double endT, SkDPoint *topPt) const {
-    double extremeTs[2];
-    double topT = -1;
-    int roots = SkDCubic::FindExtrema(&fPts[0].fY, extremeTs);
-    for (int index = 0; index < roots; ++index) {
-        double t = startT + (endT - startT) * extremeTs[index];
-        SkDPoint mid = dCurve.ptAtT(t);
-        if (topPt->fY > mid.fY || (topPt->fY == mid.fY && topPt->fX > mid.fX)) {
-            topT = t;
-            *topPt = mid;
-        }
-    }
-    return topT;
 }
 
 int SkTCubic::intersectRay(SkIntersections *i, const SkDLine &line) const {

@@ -25,11 +25,6 @@ struct SkDRect {
         fBottom = std::max(fBottom, pt.fY);
     }
 
-    bool contains(const SkDPoint &pt) const {
-        return approximately_between(fLeft, pt.fX, fRight) &&
-               approximately_between(fTop, pt.fY, fBottom);
-    }
-
     bool intersects(const SkDRect &r) const {
         return r.fLeft <= fRight && fLeft <= r.fRight && r.fTop <= fBottom && fTop <= r.fBottom;
     }

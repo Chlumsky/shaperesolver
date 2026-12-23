@@ -18,7 +18,6 @@
 
 namespace shaperesolver {
 enum class SkOpRayDir;
-class SkOpCoincidence;
 class SkOpContour;
 class SkPathWriter;
 struct SkOpRayHit;
@@ -26,8 +25,6 @@ template <typename T> class SkTDArray;
 
 class SkOpSegment {
   public:
-    bool operator<(const SkOpSegment &rh) const { return fBounds.fTop < rh.fBounds.fTop; }
-
     SkOpAngle *activeAngle(SkOpSpanBase *start, SkOpSpanBase **startPtr, SkOpSpanBase **endPtr,
                            bool *done);
     SkOpAngle *activeAngleInner(SkOpSpanBase *start, SkOpSpanBase **startPtr, SkOpSpanBase **endPtr,
@@ -74,8 +71,6 @@ class SkOpSegment {
         return this;
     }
 
-    SkOpPtT *addMissing(double t, SkOpSegment *opp, bool *allExist);
-
     SkOpAngle *addStartSpan() {
         SkOpAngle *angle = this->globalState()->allocator()->make<SkOpAngle>();
         angle->set(&fHead, fHead.next());
@@ -97,6 +92,7 @@ class SkOpSegment {
     const SkPathOpsBounds &bounds() const { return fBounds; }
 
     void bumpCount() { ++fCount; }
+    int count() const { return fCount; }
 
     void calcAngles();
     SkOpSpanBase::Collapsed collapsed(double startT, double endT) const;
@@ -111,8 +107,6 @@ class SkOpSegment {
     bool contains(double t) const;
 
     SkOpContour *contour() const { return fContour; }
-
-    int count() const { return fCount; }
 
     bool done() const { return fDoneCount == fCount; }
 
@@ -163,15 +157,7 @@ class SkOpSegment {
 
     bool isVertical() const { return fBounds.fLeft == fBounds.fRight; }
 
-    bool isVertical(SkOpSpanBase *start, SkOpSpanBase *end) const {
-        return (*CurveIsVertical[fVerb])(fPts, fWeight, start->t(), end->t());
-    }
-
     bool isXor() const;
-
-    void joinEnds(SkOpSegment *start) { fTail.ptT()->addOpp(start->fHead.ptT(), start->fHead.ptT()); }
-
-    const SkPoint &lastPt() const { return fPts[SkPathOpsVerbToPoints(fVerb)]; }
 
     void markAllDone();
     bool markAndChaseDone(SkOpSpanBase *start, SkOpSpanBase *end, SkOpSpanBase **found);
@@ -202,8 +188,6 @@ class SkOpSegment {
 
     bool oppXor() const;
 
-    const SkOpSegment *prev() const { return fPrev; }
-
     SkPoint ptAtT(double mid) const { return (*CurvePointAtT[fVerb])(fPts, fWeight, mid); }
 
     const SkPoint *pts() const { return fPts; }
@@ -212,18 +196,12 @@ class SkOpSegment {
         return ptsDisjoint(span.fT, span.fPt, test.fT, test.fPt);
     }
 
-    bool ptsDisjoint(const SkOpPtT &span, double t, const SkPoint &pt) const {
-        return ptsDisjoint(span.fT, span.fPt, t, pt);
-    }
-
     bool ptsDisjoint(double t1, const SkPoint &pt1, double t2, const SkPoint &pt2) const;
 
     void rayCheck(const SkOpRayHit &base, SkOpRayDir dir, SkOpRayHit **hits, SkArenaAlloc *);
     void release(const SkOpSpan *);
 
     void resetVisited() { fVisited = false; }
-
-    void setContour(SkOpContour *contour) { fContour = contour; }
 
     void setNext(SkOpSegment *next) { fNext = next; }
 
@@ -255,8 +233,6 @@ class SkOpSegment {
     }
 
     bool subDivide(const SkOpSpanBase *start, const SkOpSpanBase *end, SkDCurve *result) const;
-
-    const SkOpSpanBase *tail() const { return &fTail; }
 
     SkOpSpanBase *tail() { return &fTail; }
 

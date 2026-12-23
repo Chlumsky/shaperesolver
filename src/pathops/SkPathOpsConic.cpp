@@ -40,7 +40,6 @@ int SkDConic::FindExtrema(const double src[], SkScalar w, double t[1]) {
     // In extreme cases, the number of roots returned can be 2. Pathops
     // will fail later on, so there's no advantage to plumbing in an error
     // return here.
-    //
 
     if (1 == roots) {
         t[0] = tValues[0];

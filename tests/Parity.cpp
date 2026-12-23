@@ -1,5 +1,4 @@
 #include "../src/Shape.h"
-#undef SkAssertResult
 #include "include/core/SkPathBuilder.h"
 #include "include/pathops/SkPathOps.h"
 #include <random>
@@ -86,17 +85,129 @@ static SkPath rebuild(const shaperesolver::Shape &input) {
     return path.detach();
 }
 
+// Rectangles take a separate path through intersection. Vary the start, direction,
+// closing, redundant points and stray moves, all of which affect their detection.
+static SkPath rectangle() {
+    const auto coord = [] { return float(rng() % 8); };
+    SkPoint a = {coord(), coord()}, b = {a.fX + 1 + coord(), a.fY + 1 + coord()};
+    SkPoint corners[] = {a, {b.fX, a.fY}, b, {a.fX, b.fY}};
+    if (rng() % 2)
+        std::swap(corners[1], corners[3]);
+    const int first = rng() % 4;
+    SkPoint last = corners[first];
+    if (rng() % 4 == 0)
+        last = (last + corners[(first + 1) % 4]) * .5f;
+    SkPathBuilder path;
+    const SkPoint stray = {coord(), coord()};
+    if (rng() % 8 == 0)
+        path.moveTo(stray).lineTo(stray);
+    path.moveTo(last);
+    for (int i = 1, n = 3 + rng() % 3; i <= n; ++i) {
+        const SkPoint next = corners[(first + i) % 4];
+        if (rng() % 8 == 0)
+            path.lineTo((last + next) * .5f);
+        if (rng() % 16 == 0)
+            path.lineTo(next + (next - last) * .5f);
+        path.lineTo(last = next);
+    }
+    if (rng() % 3)
+        path.close();
+    if (rng() % 4 == 0)
+        path.moveTo(stray);
+    return path.detach();
+}
+
+// Points rounded from a common line, which may or may not count as empty.
+static SkPath sliver() {
+    const auto coord = [] { return float(rng() % 100000) * .001f; };
+    const SkPoint start = {coord(), coord()}, direction = {coord() - 50, coord() - 50};
+    SkPathBuilder path;
+    path.moveTo(start);
+    for (int i = 0, n = 2 + rng() % 3; i < n; ++i)
+        path.lineTo(start + direction * (coord() * .04f - 1));
+    if (rng() % 2)
+        path.close();
+    return path.detach();
+}
+
+typedef std::chrono::steady_clock Clock;
+static int failures, comparisons;
+static double ref, port, publicTime, refOps;
+
+// Compare simplification and all boolean operations bit for bit.
+static void compare(const char *kind, int i, const SkPath &a, const SkPath &b) {
+    shaperesolver::SkPath x = convert(a), y = convert(b);
+    shaperesolver::Shape input, other, output;
+    shaperesolver::fromPath(input, x);
+    shaperesolver::fromPath(other, y);
+    for (int op = -1; op <= 4; ++op) {
+        ++comparisons;
+        Clock::time_point start = Clock::now();
+        std::optional<SkPath> expected = op < 0 ? Simplify(a) : Op(a, b, SkPathOp(op));
+        Clock::time_point mid = Clock::now();
+        shaperesolver::PathResult actual = op < 0 ? shaperesolver::Simplify(x) : shaperesolver::Op(x, y, shaperesolver::SkPathOp(op));
+        Clock::time_point end = Clock::now();
+        ref += std::chrono::duration<double>(mid - start).count();
+        port += std::chrono::duration<double>(end - mid).count();
+        if (op >= 0) {
+            refOps += std::chrono::duration<double>(mid - start).count();
+            const shaperesolver_Operation ops[] = {
+                SHAPERESOLVER_DIFFERENCE, SHAPERESOLVER_INTERSECTION, SHAPERESOLVER_UNION,
+                SHAPERESOLVER_XOR, SHAPERESOLVER_REVERSE_DIFFERENCE};
+            Clock::time_point apiStart = Clock::now();
+            shaperesolver::Result success = shaperesolver_op(&output, &input, &other, ops[op]);
+            publicTime += std::chrono::duration<double>(Clock::now() - apiStart).count();
+            shaperesolver::SkPath out = shaperesolver::toPath(output);
+            if ((success == SHAPERESOLVER_SUCCESS) != actual.ok ||
+                (actual.ok &&
+                 (out.fill != actual.path.fill || !equal(out.verbs, actual.path.verbs) ||
+                  !equal(out.pts, actual.path.pts) || !equal(out.weights, actual.path.weights))))
+                ++failures;
+        }
+        shaperesolver::SkPath e = expected ? convert(*expected) : shaperesolver::SkPath();
+        if (bool(expected) != actual.ok ||
+            (expected &&
+             (e.fill != actual.path.fill || !equal(e.verbs, actual.path.verbs) ||
+              !equal(e.pts, actual.path.pts) || !equal(e.weights, actual.path.weights)))) {
+            if (++failures <= 10)
+                std::printf("Mismatch %s %d op %d verbs %zu/%zu\n", kind, i, op, e.verbs.size(),
+                            actual.path.verbs.size());
+        }
+    }
+}
+
+// Endpoint arcs, including radii that are too small and identical endpoints.
+static void compareArc(int i) {
+    const auto coord = [] { return float(rng() % 2001) * .01f - 10; };
+    const float x = coord(), y = coord(), rx = coord(), ry = coord();
+    const float angle = float(rng() % (i % 2 ? 360 : 4) * (i % 2 ? 1 : 90));
+    const bool large = rng() % 2, sweep = rng() % 2, closed = rng() % 32 == 0;
+    const SkPoint end = {closed ? x : coord(), closed ? y : coord()};
+    SkPathBuilder path;
+    path.moveTo(x, y).arcTo({rx, ry}, angle,
+                            large ? SkPathBuilder::kLarge_ArcSize : SkPathBuilder::kSmall_ArcSize,
+                            sweep ? SkPathDirection::kCW : SkPathDirection::kCCW, end);
+    const shaperesolver::SkPath expected = convert(path.detach());
+    shaperesolver::Shape shape;
+    shaperesolver_moveTo(&shape, x, y);
+    shaperesolver_arcTo(&shape, rx, ry, angle, large, sweep, end.fX, end.fY);
+    const shaperesolver::SkPath actual = shaperesolver::toPath(shape);
+    ++comparisons;
+    if (!equal(expected.verbs, actual.verbs) || !equal(expected.pts, actual.pts) ||
+        !equal(expected.weights, actual.weights)) {
+        if (++failures <= 10)
+            std::printf("Mismatch arc %d\n", i);
+    }
+}
+
 int main(int argc, char **argv) {
-    int failures = 0, n = argc > 1 ? atoi(argv[1]) : 100;
-    typedef std::chrono::steady_clock Clock;
-    double ref = 0, port = 0, resolveTime = 0, publicTime = 0, refOps = 0;
+    const int n = argc > 1 ? atoi(argv[1]) : 100;
+    double resolveTime = 0;
     int unresolved = 0, wrongFill = 0;
     for (int i = 0; i < n; ++i) {
         SkPath a = generate(i), b = generate(i + 1);
-        shaperesolver::SkPath x = convert(a), y = convert(b);
-        shaperesolver::Shape input, other, output;
-        shaperesolver::fromPath(input, x);
-        shaperesolver::fromPath(other, y);
+        shaperesolver::Shape input, output;
+        shaperesolver::fromPath(input, convert(a));
         Clock::time_point before = Clock::now();
         shaperesolver::Result status = shaperesolver_resolve(&output, &input, SHAPERESOLVER_POSITIVE);
         resolveTime += std::chrono::duration<double>(Clock::now() - before).count();
@@ -114,42 +225,32 @@ int main(int argc, char **argv) {
                 }
             }
         }
-        for (int op = -1; op <= 4; ++op) {
-            Clock::time_point start = Clock::now();
-            std::optional<SkPath> expected = op < 0 ? Simplify(a) : Op(a, b, SkPathOp(op));
-            Clock::time_point mid = Clock::now();
-            shaperesolver::PathResult actual = op < 0 ? shaperesolver::Simplify(x) : shaperesolver::Op(x, y, shaperesolver::SkPathOp(op));
-            Clock::time_point end = Clock::now();
-            ref += std::chrono::duration<double>(mid - start).count();
-            port += std::chrono::duration<double>(end - mid).count();
-            if (op >= 0) {
-                refOps += std::chrono::duration<double>(mid - start).count();
-                const shaperesolver_Operation ops[] = {
-                    SHAPERESOLVER_DIFFERENCE, SHAPERESOLVER_INTERSECTION, SHAPERESOLVER_UNION,
-                    SHAPERESOLVER_XOR, SHAPERESOLVER_REVERSE_DIFFERENCE};
-                Clock::time_point apiStart = Clock::now();
-                shaperesolver::Result success = shaperesolver_op(&output, &input, &other, ops[op]);
-                publicTime += std::chrono::duration<double>(Clock::now() - apiStart).count();
-                shaperesolver::SkPath out = shaperesolver::toPath(output);
-                if ((success == SHAPERESOLVER_SUCCESS) != actual.ok ||
-                    (actual.ok &&
-                     (out.fill != actual.path.fill || !equal(out.verbs, actual.path.verbs) ||
-                      !equal(out.pts, actual.path.pts) || !equal(out.weights, actual.path.weights))))
-                    ++failures;
-            }
-            shaperesolver::SkPath e = expected ? convert(*expected) : shaperesolver::SkPath();
-            if (bool(expected) != actual.ok ||
-                (expected &&
-                 (e.fill != actual.path.fill || !equal(e.verbs, actual.path.verbs) ||
-                  !equal(e.pts, actual.path.pts) || !equal(e.weights, actual.path.weights)))) {
-                if (++failures <= 10)
-                    std::printf("Mismatch case %d op %d verbs %zu/%zu\n", i, op, e.verbs.size(),
-                                actual.path.verbs.size());
-            }
-        }
+        compare("random", i, a, b);
     }
-    std::printf("%d mismatches in %d comparisons. Skia %.3fs, port %.3fs\n", failures, n * 6, ref,
-                port);
+    for (int i = 0; i < n; ++i) {
+        SkPath a = rectangle(), b = rectangle();
+        compare("rectangles", i, a, b);
+        a = sliver();
+        b = sliver();
+        compare("slivers", i, a, b);
+        for (int j = 0; j < 10; ++j)
+            compareArc(10 * i + j);
+    }
+    // The ambiguous angle order here once depended on operand evaluation order.
+    compare("weights", 0,
+            SkPathBuilder(SkPathFillType::kEvenOdd)
+                .moveTo(30, 11)
+                .cubicTo(1, 7, 19, 49, 14, 24)
+                .lineTo(29, 47)
+                .lineTo(2, 17)
+                .detach(),
+            SkPathBuilder()
+                .moveTo(22, 2)
+                .conicTo(15, 15, 12, 34, 1e20f)
+                .conicTo(49, 45, 8, 28, 1e-4f)
+                .detach());
+    std::printf("%d mismatches in %d comparisons. Skia %.3fs, port %.3fs\n", failures, comparisons,
+                ref, port);
     std::printf(
         "Public booleans %.3fs vs Skia %.3fs, resolve %.3fs. %d unresolved, %d fill differences\n",
         publicTime, refOps, resolveTime, unresolved, wrongFill);

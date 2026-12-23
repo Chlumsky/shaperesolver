@@ -18,6 +18,7 @@
 namespace shaperesolver {
 static bool bridgeWinding(SkOpContourHead *contourList, SkPathWriter *writer) {
     bool unsortable = false;
+    int64_t steps = StepLimit(contourList);
     do {
         SkOpSpan *span = FindSortableTop(contourList);
         if (!span) {
@@ -28,8 +29,14 @@ static bool bridgeWinding(SkOpContourHead *contourList, SkPathWriter *writer) {
         SkOpSpanBase *end = span;
         SkTDArray<SkOpSpanBase *> chase;
         do {
+            if (--steps < 0) {
+                return false;
+            }
             if (current->activeWinding(start, end)) {
                 do {
+                    if (--steps < 0) {
+                        return false;
+                    }
                     if (!unsortable && current->done()) {
                         break;
                     }
@@ -124,7 +131,7 @@ static bool bridgeXor(SkOpContourHead *contourList, SkPathWriter *writer) {
 }
 
 static bool path_is_trivial(const SkPath &path) {
-    SkPath::Iter iter(path, true);
+    SkPath::Iter iter(path);
 
     class Trivializer {
         SkPoint prevPt{0, 0};
@@ -151,19 +158,32 @@ static bool path_is_trivial(const SkPath &path) {
         }
     } triv;
 
+    // Skia's iterator closes every contour with a line, explicit or not.
+    // After rounding it can be the only line that is not collinear.
+    SkPoint start = {}, last = {};
+    const auto addClosingLine = [&] {
+        return last == start ||
+               (triv.addTrivialContourPoint(start) && triv.addTrivialContourPoint(last));
+    };
+
     while (SkPath::Iter *rec = iter.next()) {
         const SkPoint *points = rec->fPoints;
         if (rec->fVerb == SkPath::kMove_Verb) {
+            if (!addClosingLine())
+                return false;
             triv.moveTo(points[0]);
+            start = last = points[0];
         } else if (rec->fVerb != SkPath::kClose_Verb) {
             // Match Skia's endpoint-to-start order for all drawing verbs.
-            for (int i = SkPathOpsVerbToPoints(rec->fVerb); i >= 0; --i) {
+            const int end = SkPathOpsVerbToPoints(rec->fVerb);
+            for (int i = end; i >= 0; --i) {
                 if (!triv.addTrivialContourPoint(points[i]))
                     return false;
             }
+            last = points[end];
         }
     }
-    return true;
+    return addClosingLine();
 }
 
 PathResult Simplify(const SkPath &path) {

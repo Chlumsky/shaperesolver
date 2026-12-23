@@ -93,7 +93,7 @@ int SkOpEdgeBuilder::preFetch() {
         SkPath::Verb verb = it.fVerb;
         switch (verb) {
         case SkPath::kMove_Verb:
-            if (!fAllowOpenContours && lastCurve) {
+            if (lastCurve) {
                 closeContour(curve[0], curveStart);
             }
             *fPathVerbs.append() = verb;
@@ -155,16 +155,11 @@ int SkOpEdgeBuilder::preFetch() {
         curve[0] = curve[ptCount];
         lastCurve = true;
     }
-    if (!fAllowOpenContours && lastCurve) {
+    if (lastCurve) {
         closeContour(curve[0], curveStart);
     }
     *fPathVerbs.append() = SkPath::kDone_Verb;
     return fPathVerbs.size() - 1;
-}
-
-bool SkOpEdgeBuilder::close() {
-    complete();
-    return true;
 }
 
 bool SkOpEdgeBuilder::walk() {
@@ -183,11 +178,7 @@ bool SkOpEdgeBuilder::walk() {
         switch (verb) {
         case SkPath::kMove_Verb:
             if (contour && contour->count()) {
-                if (fAllowOpenContours) {
-                    complete();
-                } else if (!close()) {
-                    return false;
-                }
+                complete();
             }
             if (!contour) {
                 fContourBuilder.setContour(contour = fContoursHead->appendContour());
@@ -323,24 +314,18 @@ bool SkOpEdgeBuilder::walk() {
             }
         } break;
         case SkPath::kClose_Verb:
-
-            if (!close()) {
-                return false;
-            }
+            complete();
             contour = nullptr;
             continue;
         default:
-
             return false;
         }
 
-        if (contour->count()) {
-        }
         pointsPtr += SkPathOpsVerbToPoints(verb);
     }
     fContourBuilder.flush();
-    if (contour && contour->count() && !fAllowOpenContours && !close()) {
-        return false;
+    if (contour && contour->count()) {
+        complete();
     }
     return true;
 }

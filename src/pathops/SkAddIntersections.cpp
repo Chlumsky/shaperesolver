@@ -231,10 +231,6 @@ bool AddIntersectTs(SkOpContour *test, SkOpContour *next, SkOpCoincidence *coinc
                         testTAt->span()->mergeMatches(nextTAt->span());
                         testTAt->addOpp(nextTAt, oppPrev);
                     }
-                    if (testTAt->fPt != nextTAt->fPt) {
-                        testTAt->span()->unaligned();
-                        nextTAt->span()->unaligned();
-                    }
                 }
                 if (!ts.isCoincident(pt)) {
                     continue;

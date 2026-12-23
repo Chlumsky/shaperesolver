@@ -106,6 +106,7 @@ static bool bridgeOp(SkOpContourHead *contourList, const SkPathOp op, const int 
     bool unsortable = false;
     bool lastSimple = false;
     bool simple = false;
+    int64_t steps = StepLimit(contourList);
     do {
         SkOpSpan *span = FindSortableTop(contourList);
         if (!span) {
@@ -116,8 +117,14 @@ static bool bridgeOp(SkOpContourHead *contourList, const SkPathOp op, const int 
         SkOpSpanBase *end = span;
         SkTDArray<SkOpSpanBase *> chase;
         do {
+            if (--steps < 0) {
+                return false;
+            }
             if (current->activeOp(start, end, xorMask, xorOpMask, op)) {
                 do {
+                    if (--steps < 0) {
+                        return false;
+                    }
                     if (!unsortable && current->done()) {
                         break;
                     }
@@ -132,8 +139,6 @@ static bool bridgeOp(SkOpContourHead *contourList, const SkPathOp op, const int 
                             !writer->isClosed()) {
                             if (!current->addCurveTo(start, end, writer)) {
                                 return false;
-                            }
-                            if (!writer->isClosed()) {
                             }
                         } else if (lastSimple) {
                             if (!current->addCurveTo(start, end, writer)) {

@@ -20,20 +20,6 @@ struct SkPathOpsBounds;
 struct SkOpCurve {
     std::array<SkPoint, 4> fPts;
     SkScalar fWeight;
-
-    const SkPoint &operator[](int n) const { return fPts[n]; }
-
-    void set(const SkDQuad &quad) {
-        for (int index = 0; index < SkDQuad::kPointCount; ++index) {
-            fPts[index] = quad[index].asSkPoint();
-        }
-    }
-
-    void set(const SkDCubic &cubic) {
-        for (int index = 0; index < SkDCubic::kPointCount; ++index) {
-            fPts[index] = cubic[index].asSkPoint();
-        }
-    }
 };
 
 struct SkDCurve {
@@ -48,11 +34,7 @@ struct SkDCurve {
 
     SkDPoint &operator[](int n) { return fCubic[n]; }
 
-    SkDPoint conicTop(const SkPoint curve[3], SkScalar curveWeight, double s, double e, double *topT);
-    SkDPoint cubicTop(const SkPoint curve[4], SkScalar, double s, double e, double *topT);
-    SkDPoint lineTop(const SkPoint[2], SkScalar, double, double, double *topT);
     double nearPoint(SkPath::Verb verb, const SkDPoint &xy, const SkDPoint &opp) const;
-    SkDPoint quadTop(const SkPoint curve[3], SkScalar, double s, double e, double *topT);
 
     void setConicBounds(const SkPoint curve[3], SkScalar curveWeight, double s, double e,
                         SkPathOpsBounds *);
@@ -73,9 +55,6 @@ class SkDCurveSweep {
     bool fIsCurve;
     bool fOrdered; // cleared when a cubic's control point isn't between the sweep vectors
 };
-
-extern SkDPoint (SkDCurve::*const Top[])(const SkPoint curve[], SkScalar cWeight, double tStart,
-                                         double tEnd, double *topT);
 
 static SkDPoint dline_xy_at_t(const SkPoint a[2], SkScalar, double t) {
     SkDLine line;
@@ -187,57 +166,6 @@ static SkDVector ddcubic_dxdy_at_t(const SkDCurve &c, double t) {
 
 static SkDVector (*const CurveDDSlopeAtT[])(const SkDCurve &, double) = {
     nullptr, ddline_dxdy_at_t, ddquad_dxdy_at_t, ddconic_dxdy_at_t, ddcubic_dxdy_at_t};
-
-static SkVector fline_dxdy_at_t(const SkPoint a[2], SkScalar, double) {
-    return a[1] - a[0];
-}
-
-static SkVector fquad_dxdy_at_t(const SkPoint a[3], SkScalar weight, double t) {
-    return dquad_dxdy_at_t(a, weight, t).asSkVector();
-}
-
-static SkVector fconic_dxdy_at_t(const SkPoint a[3], SkScalar weight, double t) {
-    return dconic_dxdy_at_t(a, weight, t).asSkVector();
-}
-
-static SkVector fcubic_dxdy_at_t(const SkPoint a[4], SkScalar weight, double t) {
-    return dcubic_dxdy_at_t(a, weight, t).asSkVector();
-}
-
-static SkVector (*const CurveSlopeAtT[])(const SkPoint *, SkScalar, double) = {
-    nullptr, fline_dxdy_at_t, fquad_dxdy_at_t, fconic_dxdy_at_t, fcubic_dxdy_at_t};
-
-static bool line_is_vertical(const SkPoint a[2], SkScalar, double startT, double endT) {
-    SkDLine line;
-    line.set(a);
-    SkDPoint dst[2] = {line.ptAtT(startT), line.ptAtT(endT)};
-    return AlmostEqualUlps(dst[0].fX, dst[1].fX);
-}
-
-static bool quad_is_vertical(const SkPoint a[3], SkScalar, double startT, double endT) {
-    SkDQuad quad;
-    quad.set(a);
-    SkDQuad dst = quad.subDivide(startT, endT);
-    return AlmostEqualUlps(dst[0].fX, dst[1].fX) && AlmostEqualUlps(dst[1].fX, dst[2].fX);
-}
-
-static bool conic_is_vertical(const SkPoint a[3], SkScalar weight, double startT, double endT) {
-    SkDConic conic;
-    conic.set(a, weight);
-    SkDConic dst = conic.subDivide(startT, endT);
-    return AlmostEqualUlps(dst[0].fX, dst[1].fX) && AlmostEqualUlps(dst[1].fX, dst[2].fX);
-}
-
-static bool cubic_is_vertical(const SkPoint a[4], SkScalar, double startT, double endT) {
-    SkDCubic cubic;
-    cubic.set(a);
-    SkDCubic dst = cubic.subDivide(startT, endT);
-    return AlmostEqualUlps(dst[0].fX, dst[1].fX) && AlmostEqualUlps(dst[1].fX, dst[2].fX) &&
-           AlmostEqualUlps(dst[2].fX, dst[3].fX);
-}
-
-static bool (*const CurveIsVertical[])(const SkPoint *, SkScalar, double, double) = {
-    nullptr, line_is_vertical, quad_is_vertical, conic_is_vertical, cubic_is_vertical};
 
 static void line_intersect_ray(const SkPoint a[2], SkScalar, const SkDLine &ray, SkIntersections *i) {
     SkDLine line;

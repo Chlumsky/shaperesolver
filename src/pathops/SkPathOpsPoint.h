@@ -9,10 +9,6 @@
 #include "SkPathOpsTypes.h"
 
 namespace shaperesolver {
-inline bool AlmostEqualUlps(const SkPoint &pt1, const SkPoint &pt2) {
-    return AlmostEqualUlps(pt1.fX, pt2.fX) && AlmostEqualUlps(pt1.fY, pt2.fY);
-}
-
 struct SkDVector {
     double fX;
     double fY;
@@ -22,38 +18,6 @@ struct SkDVector {
         fY = pt.fY;
         return *this;
     }
-
-    // only used by testing
-    void operator+=(const SkDVector &v) {
-        fX += v.fX;
-        fY += v.fY;
-    }
-
-    // only called by nearestT, which is currently only used by testing
-    void operator-=(const SkDVector &v) {
-        fX -= v.fX;
-        fY -= v.fY;
-    }
-
-    // only used by testing
-    void operator/=(const double s) {
-        fX /= s;
-        fY /= s;
-    }
-
-    // only used by testing
-    void operator*=(const double s) {
-        fX *= s;
-        fY *= s;
-    }
-
-    SkVector asSkVector() const {
-        SkVector v = {SkDoubleToScalar(fX), SkDoubleToScalar(fY)};
-        return v;
-    }
-
-    // only used by testing
-    double cross(const SkDVector &a) const { return fX * a.fY - fY * a.fX; }
 
     // similar to cross, this bastardization considers nearly coincident to be zero
     // uses ulps epsilon == 16
@@ -119,22 +83,9 @@ struct SkDPoint {
     }
 
     // only used by testing
-    void operator-=(const SkDVector &v) {
-        fX -= v.fX;
-        fY -= v.fY;
-    }
-
-    // only used by testing
     SkDPoint operator+(const SkDVector &v) {
         SkDPoint result = *this;
         result += v;
-        return result;
-    }
-
-    // only used by testing
-    SkDPoint operator-(const SkDVector &v) {
-        SkDPoint result = *this;
-        result -= v;
         return result;
     }
 
@@ -198,9 +149,6 @@ struct SkDPoint {
         return AlmostDequalUlps((double)largest, largest + dist); // is dist within ULPS tolerance?
     }
 
-    // only used by testing
-    bool approximatelyZero() const { return approximately_zero(fX) && approximately_zero(fY); }
-
     SkPoint asSkPoint() const {
         SkPoint pt = {SkDoubleToScalar(fX), SkDoubleToScalar(fY)};
         return pt;
@@ -256,8 +204,5 @@ struct SkDPoint {
         float largestDiff = std::max(SkTAbs(diffs.fX), SkTAbs(diffs.fY));
         return roughly_zero_when_compared_to(largestDiff, largestNumber);
     }
-
-    static void Dump(const SkPoint &pt);
-    static void DumpHex(const SkPoint &pt);
 };
 } // namespace shaperesolver

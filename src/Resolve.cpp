@@ -51,7 +51,7 @@ class Frame {
     }
 };
 
-bool precedes(SkPoint p, SkPoint q) {
+bool before(SkPoint p, SkPoint q) {
     return p.fX < q.fX || (p.fX == q.fX && p.fY < q.fY);
 }
 
@@ -78,8 +78,8 @@ struct Edge {
             top = std::min(top, p[i].fY);
             bottom = std::max(bottom, p[i].fY);
         }
-        for (int i = 0, j = n; i < j && !backward && !precedes(p[i], p[j]); ++i, --j)
-            backward = precedes(p[j], p[i]);
+        for (int i = 0, j = n; i < j && !backward && !before(p[i], p[j]); ++i, --j)
+            backward = before(p[j], p[i]);
         if (backward)
             std::reverse(p, p + n + 1);
         const auto distance = [&](SkDPoint q) {
@@ -278,7 +278,7 @@ void splitWalk(Rings &rings, Ring &walk) {
     std::vector<SkPoint> starts;
     for (const Edge &e : walk.edges)
         starts.push_back(e.start());
-    std::sort(starts.begin(), starts.end(), [](SkPoint a, SkPoint b) { return precedes(a, b); });
+    std::sort(starts.begin(), starts.end(), before);
     if (walk.edges.size() > 2 && std::adjacent_find(starts.begin(), starts.end()) == starts.end()) {
         rings.push_back(std::move(walk));
         return;
@@ -354,8 +354,7 @@ bool collect(const SkPath &path, SkDPoint origin, Detail detail, Rings &rings) {
 bool precedes(const Edge &a, const Edge &b) {
     if (a.verb != b.verb)
         return a.verb > b.verb;
-    return std::lexicographical_compare(
-        a.p, a.p + 4, b.p, b.p + 4, [](SkPoint p, SkPoint q) { return precedes(p, q); });
+    return std::lexicographical_compare(a.p, a.p + 4, b.p, b.p + 4, before);
 }
 
 bool isNear(SkPoint p, SkDPoint q, double tolerance) {
@@ -545,8 +544,8 @@ template <class F> bool meet(const Edge &a, const Edge &b, F found) {
 struct Chords {
     enum { most = 256, size = 8 };
     int n;
-    SkDPoint p[most + 1];
-    SkDRect bounds[most / size];
+    std::vector<SkDPoint> p;
+    std::vector<SkDRect> bounds;
     explicit Chords(const Edge &e) : n(1) {
         // The error is a fraction of the second derivative, over the number squared.
         double bend = 0;
@@ -557,12 +556,15 @@ struct Chords {
             n = size;
         while (n < most && double(n) * n * 8 * e.tolerance < e.n * (e.n - 1) * bend)
             n *= 2;
+        p.reserve(n + 1);
         for (int i = 0; i <= n; ++i)
-            p[i] = e.at(double(i) / n);
+            p.push_back(e.at(double(i) / n));
         for (int i = 0; i < n; i += size) {
-            bounds[i / size].set(p[i]);
+            SkDRect rect;
+            rect.set(p[i]);
             for (int j = 1; j <= size && i + j <= n; ++j)
-                bounds[i / size].add(p[i + j]);
+                rect.add(p[i + j]);
+            bounds.push_back(rect);
         }
     }
 };
@@ -577,9 +579,9 @@ bool intersect(SkDPoint a0, SkDPoint a1, SkDPoint b0, SkDPoint b1, double &t, do
 }
 
 // Skia can miss crossings of curves that stay close to each other. Search for them with
-// chords, which takes too long unless the outline is known to be invalid.
-template <class F> void search(const Edge &a, const Edge &b, F found) {
-    const Chords p(a), q(b);
+// chords.
+template <class F>
+void search(const Edge &a, const Chords &p, const Edge &b, const Chords &q, F found) {
     const double tolerance = std::max(a.tolerance, b.tolerance);
     const auto refine = [&](double t, double u) {
         double x, y;
@@ -684,13 +686,24 @@ bool isFlat(const Edge &e, SkDVector &along) {
     return true;
 }
 
-// A flat curve covers a part of the line twice if it turns around.
-void unfold(Cuts &cuts, const Edge &e) {
-    double t[2];
+// A flat curve covers a part of the line twice if it turns around. Cut it there. Returns
+// the length of that part.
+double unfold(Cuts &cuts, const Edge &e) {
+    double t[2], length = 0;
     SkDVector along;
-    if (isFlat(e, along))
-        for (int i = e.extrema(std::abs(along.fY) > std::abs(along.fX), t); i-- > 0;)
-            cut(cuts, e, t[i], e.at(t[i]).asSkPoint());
+    if (e.n == 1 || !isFlat(e, along))
+        return 0;
+    SkDPoint last = e.at(0);
+    const auto advance = [&](SkDPoint q) {
+        length += (q - last).length();
+        last = q;
+    };
+    for (int i = 0, n = e.extrema(std::abs(along.fY) > std::abs(along.fX), t); i < n; ++i) {
+        cut(cuts, e, t[i], e.at(t[i]).asSkPoint());
+        advance(e.at(t[i]));
+    }
+    advance(e.at(1));
+    return (length - (last - e.at(0)).length()) / 2;
 }
 
 // Finds edges that a scanline can cross, or come within the tolerance of.
@@ -751,14 +764,19 @@ class Index {
     }
 };
 
-// Find contact between edges, and the cuts that turn it into common vertices.
-// Returns whether any edges cross.
-bool intersect(Rings &rings, Cuts &cuts, bool thorough) {
-    std::vector<Edge *> edges;
+// Returns whether any edges cross. If thorough, finds all contact between edges, and the
+// cuts that turn it into common vertices.
+bool intersect(const Rings &rings, Cuts &cuts, bool thorough) {
+    std::vector<const Edge *> edges;
+    std::map<const Edge *, Chords> chords;
+    const auto chordsOf = [&](const Edge *e) -> const Chords & {
+        const std::map<const Edge *, Chords>::iterator it = chords.find(e);
+        return it != chords.end() ? it->second : chords.insert({e, Chords(*e)}).first->second;
+    };
     double coarsest = 0;
     bool crossing = false;
-    for (Ring &ring : rings)
-        for (Edge &e : ring.edges) {
+    for (const Ring &ring : rings)
+        for (const Edge &e : ring.edges) {
             double t[2];
             if (e.loop(t)) {
                 const SkPoint vertex = e.at(t[0]).asSkPoint();
@@ -766,8 +784,9 @@ bool intersect(Rings &rings, Cuts &cuts, bool thorough) {
                 cut(cuts, e, t[1], vertex);
                 crossing = true;
             }
+            // An edge that folds back shares that part with itself.
+            crossing |= unfold(cuts, e) > 4 * e.tolerance;
             if (thorough && e.n > 1) {
-                unfold(cuts, e);
                 touch(cuts, e, e.p[0]);
                 touch(cuts, e, e.p[e.n]);
             }
@@ -778,7 +797,9 @@ bool intersect(Rings &rings, Cuts &cuts, bool thorough) {
               [](const Edge *a, const Edge *b) { return a->left < b->left; });
     for (size_t i = 0; i < edges.size(); ++i)
         for (size_t j = i + 1; j < edges.size(); ++j) {
-            Edge *a = edges[i], *b = edges[j];
+            if (crossing && !thorough)
+                return true;
+            const Edge *a = edges[i], *b = edges[j];
             const double margin = std::max(a->tolerance, b->tolerance);
             if (b->left > a->right + coarsest)
                 break;
@@ -792,6 +813,9 @@ bool intersect(Rings &rings, Cuts &cuts, bool thorough) {
             if (precedes(*b, *a))
                 std::swap(a, b);
             const auto found = [&](double t, double u) {
+                // Skia can pair parameters of different points.
+                if ((a->at(t) - b->at(u)).length() > 64 * margin)
+                    return;
                 const SkPoint rounded = a->at(t).asSkPoint(), *p = nearEnd(*a, t), *q = nearEnd(*b, u);
                 if (!p)
                     cut(cuts, *a, t, q ? *q : rounded);
@@ -800,7 +824,10 @@ bool intersect(Rings &rings, Cuts &cuts, bool thorough) {
             };
             crossing |= meet(*a, *b, found);
             if (thorough)
-                search(*a, *b, found);
+                search(*a, chordsOf(a), *b, chordsOf(b), found);
+            else if (!crossing && b->n > 1)
+                search(*a, chordsOf(a), *b, chordsOf(b),
+                       [&](double t, double u) { crossing |= cross(*a, *b, t, u, t, u); });
         }
     if (thorough) {
         // More than two edges can coincide. Cut all of them at the same vertices. The bounds
@@ -832,8 +859,7 @@ bool intersect(Rings &rings, Cuts &cuts, bool thorough) {
                 for (const std::pair<const double, SkPoint> &vertex : it->second)
                     vertices.push_back(vertex.second);
         }
-        std::sort(vertices.begin(), vertices.end(),
-                  [](SkPoint a, SkPoint b) { return precedes(a, b); });
+        std::sort(vertices.begin(), vertices.end(), before);
         vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
         for (SkPoint q : vertices)
             index.find(q.fY, false, [&](size_t i, const Edge &piece) {
@@ -1069,7 +1095,7 @@ std::vector<Edge> divide(const Rings &rings, const Cuts &cuts) {
         for (bool last : {false, true})
             ends.push_back({parts[i].p[last ? parts[i].n : 0], i, last});
     std::sort(ends.begin(), ends.end(),
-              [](const End &a, const End &b) { return precedes(a.point, b.point); });
+              [](const End &a, const End &b) { return before(a.point, b.point); });
     for (size_t i = 0; i < ends.size(); ++i) {
         const double tolerance = parts[ends[i].part].tolerance;
         for (size_t j = i; j-- > 0 && ends[i].point.fX - ends[j].point.fX <= tolerance;)
@@ -1178,11 +1204,46 @@ bool link(Rings &rings, const std::vector<Edge> &parts, bool evenOdd) {
         vertices[Key(bounds[i].start().fX, bounds[i].start().fY)].out.push_back(i);
         vertices[Key(bounds[i].end().fX, bounds[i].end().fY)].in.push_back(i);
     }
+    // It can be wrong whether a part about as short as the tolerance bounds the region. Then,
+    // the walk ends at one of its vertices and starts again at the other. Connect them.
+    struct Gap {
+        SkPoint point;
+        double tolerance;
+    };
+    std::vector<Gap> ends, starts;
+    for (const std::pair<const Key, Vertex> &v : vertices) {
+        const std::vector<size_t> &in = v.second.in, &out = v.second.out;
+        const SkPoint q = {v.first.first, v.first.second};
+        for (size_t i = out.size(); i < in.size(); ++i)
+            ends.push_back({q, bounds[in[i]].tolerance});
+        for (size_t i = in.size(); i < out.size(); ++i)
+            starts.push_back({q, bounds[out[i]].tolerance});
+    }
+    for (const Gap &end : ends) {
+        size_t best = 0;
+        double least = DBL_MAX;
+        for (size_t i = 0; i < starts.size(); ++i) {
+            const double d = std::max(std::abs(double(starts[i].point.fX) - end.point.fX),
+                                      std::abs(double(starts[i].point.fY) - end.point.fY));
+            if (d < least) {
+                least = d;
+                best = i;
+            }
+        }
+        // Every part has a start and an end, so there are as many of both.
+        const double tolerance = std::max(end.tolerance, starts[best].tolerance);
+        if (least > 4 * tolerance)
+            return false;
+        const SkPoint line[] = {end.point, starts[best].point};
+        vertices[Key(line[0].fX, line[0].fY)].out.push_back(bounds.size());
+        vertices[Key(line[1].fX, line[1].fY)].in.push_back(bounds.size());
+        bounds.push_back(Edge(line, SHAPERESOLVER_LINE, 1, parts[0].origin));
+        bounds.back().tolerance = tolerance;
+        starts.erase(starts.begin() + best);
+    }
     std::vector<size_t> next(bounds.size());
     for (const std::pair<const Key, Vertex> &v : vertices) {
         const std::vector<size_t> &in = v.second.in, &out = v.second.out;
-        if (in.size() != out.size())
-            return false;
         if (in.size() == 1) {
             next[in[0]] = out[0];
             continue;
@@ -1339,9 +1400,11 @@ void closeOpen(SkPath &path) {
     path.verbs.swap(closed);
 }
 
-// Compares filled regions along evenly spaced scanlines.
+// Compares filled regions along scanlines.
 class Region {
     Rings rings;
+    Index index;
+    std::vector<const Edge *> edges; // in order
     bool evenOdd;
     double low[2], high[2], precision;
 
@@ -1350,80 +1413,121 @@ class Region {
         int winding[2];
         bool operator<(const Hit &b) const { return x < b.x; }
     };
-    void scan(const double *y, int lines, bool vertical, int index, std::vector<Hit> *hits) const {
-        for (const Ring &ring : rings)
-            for (const Edge &e : ring.edges)
-                e.scan(y, lines, vertical, precision / 64, [&](int line, double t, bool positive) {
-                    Hit hit = {e.at(t, vertical), {}};
-                    hit.winding[index] = positive != e.backward ? 1 : -1;
-                    hits[line].push_back(hit);
-                });
+    static bool inOrder(const Edge *a, const Edge *b) { return precedes(*a, *b); }
+    // Call back with the intervals between hits that are filled in only one region.
+    template <class F>
+    void compare(const Region &other, std::vector<Hit> &hits, F found) const {
+        std::sort(hits.begin(), hits.end());
+        int winding[2] = {};
+        for (size_t i = 0; i + 1 < hits.size(); ++i) {
+            winding[0] += hits[i].winding[0];
+            winding[1] += hits[i].winding[1];
+            if (isFilled(winding[0], evenOdd) != isFilled(winding[1], other.evenOdd) &&
+                hits[i + 1].x - hits[i].x > precision)
+                found(hits[i].x, hits[i + 1].x);
+        }
     }
-    // Call back with the intervals of scanlines that are filled in only one region.
     template <class F>
     void compare(const Region &other, const double *y, int lines, bool vertical, F found) const {
         std::vector<std::vector<Hit>> hits(lines);
-        scan(y, lines, vertical, 0, hits.data());
-        other.scan(y, lines, vertical, 1, hits.data());
-        for (int line = 0; line < lines; ++line) {
-            std::vector<Hit> &h = hits[line];
-            std::sort(h.begin(), h.end());
-            int winding[2] = {};
-            for (size_t i = 0; i + 1 < h.size(); ++i) {
-                winding[0] += h[i].winding[0];
-                winding[1] += h[i].winding[1];
-                if (isFilled(winding[0], evenOdd) != isFilled(winding[1], other.evenOdd) &&
-                    h[i + 1].x - h[i].x > precision)
-                    found(y[line], h[i].x, h[i + 1].x);
-            }
+        for (const Region *region : {this, &other})
+            for (const Edge *e : region->edges)
+                e->scan(y, lines, vertical, precision / 64, [&](int line, double t, bool positive) {
+                    Hit hit = {e->at(t, vertical), {}};
+                    hit.winding[region != this] = positive != e->backward ? 1 : -1;
+                    hits[line].push_back(hit);
+                });
+        for (int line = 0; line < lines; ++line)
+            compare(other, hits[line], [&](double x0, double x1) { found(y[line], x0, x1); });
+    }
+    // Compare a short part of a scanline.
+    template <class F>
+    void compare(const Region &other, double y, double x0, double x1, bool vertical, F found) const {
+        std::vector<Hit> hits;
+        Hit first = {x0, {}};
+        for (const Region *region : {this, &other}) {
+            const bool index = region != this;
+            region->index.find(y, vertical, [&](size_t, const Edge &e) {
+                if ((vertical ? e.bottom : e.right) < x0)
+                    first.winding[index] += e.crossing(y, vertical);
+                else if ((vertical ? e.top : e.left) <= x1)
+                    e.scan(&y, 1, vertical, precision / 64, [&](int, double t, bool positive) {
+                        Hit hit = {e.at(t, vertical), {}};
+                        const int direction = positive != e.backward ? 1 : -1;
+                        if (hit.x <= x0)
+                            first.winding[index] += direction;
+                        else if (hit.x < x1) {
+                            hit.winding[index] = direction;
+                            hits.push_back(hit);
+                        }
+                    });
+            });
         }
+        hits.push_back(first);
+        hits.push_back({x1, {}});
+        compare(other, hits, [&](double from, double to) { found(y, from, to); });
+    }
+    // Whether the regions also differ at a point of a scanline in the other direction.
+    bool differs(const Region &other, double y, double x, bool vertical) const {
+        bool result = false;
+        compare(other, &x, 1, !vertical, [&](double, double y0, double y1) {
+            result = result || (y > y0 && y < y1);
+        });
+        return result;
     }
 
   public:
+    Region(const Region &) = delete; // Edges are referred to by address.
     Region(const SkPath &path, SkDPoint origin)
         : evenOdd(path.fill == SkPathFillType::kEvenOdd), low(), high(), precision(0) {
         collect(path, origin, Detail::kAll, rings);
         for (int axis = 0; axis < 2; ++axis) {
             low[axis] = DBL_MAX;
             high[axis] = -DBL_MAX;
-            for (const Ring &ring : rings)
-                for (const Edge &e : ring.edges) {
-                    low[axis] = std::min(low[axis], double(axis ? e.top : e.left));
-                    high[axis] = std::max(high[axis], double(axis ? e.bottom : e.right));
-                    precision = std::max(precision, 4 * e.tolerance);
-                }
         }
+        for (const Ring &ring : rings)
+            for (const Edge &e : ring.edges) {
+                low[0] = std::min(low[0], double(e.left));
+                low[1] = std::min(low[1], double(e.top));
+                high[0] = std::max(high[0], double(e.right));
+                high[1] = std::max(high[1], double(e.bottom));
+                precision = std::max(precision, 4 * e.tolerance);
+                index.add(0, e);
+                edges.push_back(&e);
+            }
+        index.build();
+        std::sort(edges.begin(), edges.end(), inOrder);
     }
     // Rounding can shift an edge far along a scanline that is almost parallel to it. A
     // difference has to be larger than the precision in both directions.
     bool matches(const Region &other) const {
+        const int lines = 32;
         bool same = true;
+        double step[2];
         for (bool vertical : {false, true}) {
-            const int even = 32;
-            const double step = (high[!vertical] - low[!vertical]) / even;
-            std::vector<double> scanlines;
-            for (int i = 0; i < even; ++i)
-                scanlines.push_back(low[!vertical] + (i + .4142) * step);
-            // Small contours can be between these.
-            for (const Region *region : {this, &other})
-                for (const Ring &ring : region->rings) {
-                    double from = DBL_MAX, to = -DBL_MAX;
-                    for (const Edge &e : ring.edges) {
-                        from = std::min(from, double(vertical ? e.left : e.top));
-                        to = std::max(to, double(vertical ? e.right : e.bottom));
-                    }
-                    if (to - from < step)
-                        scanlines.push_back(from + (to - from) * .4142);
-                }
-            std::sort(scanlines.begin(), scanlines.end());
-            scanlines.erase(std::unique(scanlines.begin(), scanlines.end()), scanlines.end());
-            compare(other, scanlines.data(), int(scanlines.size()), vertical,
-                    [&](double y, double x0, double x1) {
-                        const double x = (x0 + x1) * .5;
-                        compare(other, &x, 1, !vertical, [&](double, double y0, double y1) {
-                            same = same && (y <= y0 || y >= y1);
+            step[vertical] = (high[!vertical] - low[!vertical]) / lines;
+            double even[lines];
+            for (int i = 0; i < lines; ++i)
+                even[i] = low[!vertical] + (i + .4142) * step[vertical];
+            compare(other, even, lines, vertical, [&](double y, double x0, double x1) {
+                same = same && !differs(other, y, (x0 + x1) * .5, vertical);
+            });
+        }
+        // Small areas can be between these. Look on both sides of short edges, unless they
+        // are in both regions.
+        for (const Region *region : {this, &other}) {
+            const std::vector<const Edge *> &known = (region == this ? other : *this).edges;
+            for (const Edge *e : region->edges) {
+                const double size = e->extent();
+                if (!same || size <= precision || size >= std::max(step[0], step[1]) ||
+                    std::binary_search(known.begin(), known.end(), e, inOrder))
+                    continue;
+                const Probe p(*e, .4142);
+                compare(other, p.y, p.x - size, p.x + size, p.vertical,
+                        [&](double y, double x0, double x1) {
+                            same = same && !differs(other, y, (x0 + x1) * .5, p.vertical);
                         });
-                    });
+            }
         }
         return same;
     }
@@ -1443,7 +1547,7 @@ bool resolve(SkPath &path, int outer) {
     const struct {
         int passes;
         double scale;
-    } attempts[] = {{0, 0}, {1, 1}, {1, .5}, {1, .25}, {1, .125}, {1, 2}, {4, 1}, {4, .5}};
+    } attempts[] = {{0, 0}, {1, 1}, {1, .5}, {1, .25}, {1, .125}, {1, 2}, {4, 1}, {4, .5}, {4, 1. / 16}};
     for (const auto &attempt : attempts) {
         Rings rings;
         if (attempt.passes) {

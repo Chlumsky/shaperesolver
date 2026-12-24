@@ -1,9 +1,12 @@
 #include "../src/Shape.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/pathops/SkPathOps.h"
+#include "include/utils/SkParsePath.h"
 #include <random>
 #include <cstdio>
 #include <chrono>
+#include <fstream>
+#include <string>
 
 static std::mt19937 rng(1735);
 static SkPoint point() {
@@ -200,8 +203,47 @@ static void compareArc(int i) {
     }
 }
 
+// Outlines collected by tools/extract_paths.py. Also compares the SVG parsers.
+static bool compareFile(const char *file) {
+    std::ifstream stream(file);
+    std::string line;
+    SkPath previous;
+    int count = 0;
+    while (std::getline(stream, line)) {
+        const size_t rule = line.find('\t'), data = line.find('\t', rule + 1);
+        if (data == std::string::npos)
+            return false;
+        const char *text = line.c_str() + data + 1;
+        const std::optional<SkPath> expected = SkParsePath::FromSVGString(text);
+        shaperesolver::Shape shape;
+        const bool parsed = shaperesolver_parseSVG(&shape, text) == SHAPERESOLVER_SUCCESS;
+        const shaperesolver::SkPath actual = shaperesolver::toPath(shape);
+        ++comparisons;
+        ++count;
+        if (parsed != bool(expected) ||
+            (parsed && (!equal(convert(*expected).verbs, actual.verbs) ||
+                        !equal(convert(*expected).pts, actual.pts) ||
+                        !equal(convert(*expected).weights, actual.weights)))) {
+            if (++failures <= 10)
+                std::printf("Mismatch parsing %s\n", line.substr(0, rule).c_str());
+        }
+        if (!expected)
+            continue;
+        const bool evenOdd = line.compare(rule + 1, data - rule - 1, "evenodd") == 0;
+        const SkPath path =
+            expected->makeFillType(evenOdd ? SkPathFillType::kEvenOdd : SkPathFillType::kWinding);
+        compare("line", count, path, previous);
+        previous = path;
+    }
+    return count > 0;
+}
+
 int main(int argc, char **argv) {
     const int n = argc > 1 ? atoi(argv[1]) : 100;
+    if (argc > 2 && !compareFile(argv[2])) {
+        std::printf("Cannot read outlines from %s\n", argv[2]);
+        return 2;
+    }
     double resolveTime = 0;
     int unresolved = 0, wrongFill = 0;
     for (int i = 0; i < n; ++i) {

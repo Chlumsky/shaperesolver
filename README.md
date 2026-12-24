@@ -224,12 +224,14 @@ Resolve and orient work at any scale and position. Details narrower than about
 four steps between floats at that position can disappear. Resolve also compares
 the filled region of its result with the input. If Path Ops fails or returns a
 different region, resolve builds the outline without it. In rare cases, it can
-still return an error. Check the result before using a destination.
+still return an error, or lose or fill a tiny area, less than a hundredth of the
+size of the shape across. Check the result before using a destination.
+
 Edges that touch at a point, or that change sides by no more than the rounding of
 their coordinates, do not count as crossing. Contours that cross at a common
-vertex or share a part of an edge do. Orient uses the same check so that it
-accepts resolved shapes. It also accepts repeated points and contours that are
-only a point, and keeps them.
+vertex or share a part of an edge do, and so do curves that fold back onto
+themselves. Orient uses the same check so that it accepts resolved shapes. It
+also accepts repeated points and contours that are only a point, and keeps them.
 
 Exceptions and RTTI can be disabled. With exceptions enabled, allocation
 failures caught at the API boundary report `SHAPERESOLVER_OUT_OF_MEMORY`.
@@ -237,7 +239,8 @@ When exceptions are disabled, standard library allocation failure can
 terminate the process.
 
 Run the standalone C API tests, including exact expected outputs for
-all five boolean operations, with no external checkout.
+all five boolean operations, and a short run of the stress test described
+below, with no external checkout.
 
 ```sh
 cmake -S . -B build/test -DSHAPERESOLVER_TESTS=ON -DCMAKE_BUILD_TYPE=Release
@@ -266,6 +269,37 @@ and endpoint arcs have their own comparisons. The optional argument to
 `sr-parity` sets the number of generated input pairs of each kind. Timings are
 illustrative and depend on compiler, hardware, and workload. The raw comparison
 excludes SVG text and the additional resolver work.
+
+### Stress test
+
+`sr-stress` is built with `SHAPERESOLVER_TESTS`. It generates difficult shapes
+of 16 kinds, such as strokes, near copies, partly shared edges and extreme
+scales, and compares filled regions with its own calculation. It uses nothing but
+the public API and doesn't need Skia, so it can also judge another algorithm.
+
+```sh
+sr-stress -n 5000               # 5000 shapes of each kind
+sr-stress -n 5000 -s 1000000    # Different shapes
+sr-stress -k gears -s 123 -n 1 -p  # Print one shape as API calls
+```
+
+It fails if `resolve` returns an error or changes the region, if `orient`
+refuses or changes a resolved shape, if `orient` changes the region or depends
+on how the same outline is written, or if a call takes over a minute. Results of
+raw boolean operations are only counted, because errors shared with Skia
+are expected there. Add `-k` with one kind to list them.
+
+Large runs still find a few failures in 100,000 generated shapes, almost all
+of them near copies.
+
+Both `sr-stress` and `sr-parity` can also use real outlines from fonts and SVG files.
+Collect them with a script, which requires the fontTools Python package for fonts.
+
+```sh
+python tools/extract_paths.py build/outlines.txt /path/to/fonts drawing.svg
+sr-stress build/outlines.txt      # Original, scaled, rotated, overlapped...
+sr-parity 0 build/outlines.txt    # Same output as Skia, including SVG parsing
+```
 
 The algorithm sources under `src/pathops` are adapted from Google Skia.
 Original notices are retained. See [LICENSE](LICENSE) for Skia's BSD terms.

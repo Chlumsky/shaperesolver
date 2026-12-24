@@ -56,6 +56,19 @@ static void place(Shape *dst, const Shape *src, float scale, float shift) {
             OK(shaperesolver_close(dst));
     }
 }
+/* Replace a shape. The verbs are M, L, Q, K for conics, C and Z. A weight follows its points. */
+static void build(Shape *s, const char *verbs, const float *v) {
+    shaperesolver_clear(s);
+    for (; *verbs; verbs++)
+        switch (*verbs) {
+        case 'M': OK(shaperesolver_moveTo(s, v[0], v[1])); v += 2; break;
+        case 'L': OK(shaperesolver_lineTo(s, v[0], v[1])); v += 2; break;
+        case 'Q': OK(shaperesolver_quadTo(s, v[0], v[1], v[2], v[3])); v += 4; break;
+        case 'K': OK(shaperesolver_conicTo(s, v[0], v[1], v[2], v[3], v[4])); v += 5; break;
+        case 'C': OK(shaperesolver_cubicTo(s, v[0], v[1], v[2], v[3], v[4], v[5])); v += 6; break;
+        default: OK(shaperesolver_close(s)); break;
+        }
+}
 /* Independent of the library. Curves are approximated with lines. */
 static int filled(const Shape *s, double x, double y) {
     shaperesolver_Iterator it = shaperesolver_iterate(s);
@@ -430,6 +443,58 @@ int main(void) {
                                  "M1.58578646 2.41421366 17.5857868 18.4142132 4.41421366-.414213568Z"));
     OK(shaperesolver_resolve(b, a, SHAPERESOLVER_POSITIVE));
     CHECK(difference(a, b, 0, 19) < .002);
+    /* Two curves cross far from their common vertex, which Skia misses. */
+    {
+        static const float crossing[] = {1048873.25f, -1046599.12f, 1046235.5f, -1045847.06f,
+            1052629, -1044529.62f, 1050542.75f, -1052560.25f, 1050692.88f, -1046313.69f, 1046866,
+            -1047986.06f, 0.300000012f, 1050284.25f, -1046531.12f, 1046826.75f, -1051719.75f,
+            1045107.31f, -1048032.81f};
+        static const float copies[] = {7.88780117f, 23.4792309f, 31.4482994f, -12.7804928f,
+            -13.7589207f, 42.9725075f, 16.464941f, -25.2569389f, 36.5036354f, 19.2932205f,
+            -9.1775856f, 4.52125502f, 5.97264242f, -23.2782364f, -12.0042009f, -20.7295799f,
+            -6.13898039f, -22.0351334f, 7.90545845f, 23.473259f, 31.43853f, -12.8042698f,
+            -13.7265158f, 42.9828987f, 16.4457417f, -25.2693825f, 36.5181198f, 19.2656116f,
+            -9.17425919f, 4.52819443f, 5.95494175f, -23.2827454f, -12.019969f, -20.7204952f,
+            -6.1557374f, -22.0304832f, 7.90587091f, 23.4728756f, 31.4371758f, -12.8058004f,
+            -13.7251539f, 42.9835701f, 16.4437809f, -25.2701817f, 36.5183296f, 19.263834f,
+            -9.1747694f, 4.52864122f, 5.95307827f, -23.2830353f, -12.0217075f, -20.7199097f,
+            -6.15753984f, -22.0301838f, 7.8877492f, 23.4792385f, 31.4482861f, -12.7804594f,
+            -13.7589931f, 42.9724922f, 16.464941f, -25.2569218f, 36.5035896f, 19.2932587f,
+            -9.17761803f, 4.52124548f, 5.97263956f, -23.2782307f, -12.0042067f, -20.7295933f,
+            -6.13898468f, -22.0351391f};
+        static const float mismatch[] = {51, 49, 50, 52, 50, 49, 0.707106769f, 51, 48, 50, 51, 51,
+            50, 50, 50, 49, 51, 51, 48, 48, 52, 51, 49, 52, 50, 50, 52, 48, 51, 51, 48, 51, 48, 50,
+            49, 52, 51, 50, 49, 51, 48, 0.300000012f};
+        static const float hole[] = {91.693222f, 34.3104744f, 92.0562668f, 32.3127899f, 91.7504959f,
+            32.8035202f, 2, 93.1652603f, 34.381237f, 93.2057037f, 33.3761597f, 92.462059f,
+            32.366539f, 92.5290756f, 33.0843735f, 92.0259781f, 32.873085f, 92.7330856f, 34.6570282f,
+            93.371376f, 35.0016174f, 0.5f, 91.8618011f, 32.865921f, 91.9468842f, 32.624527f,
+            0.300000012f, 41.3619881f, 66.056282f, 41.9080048f, 66.250061f, 41.3721085f,
+            66.3975983f, 2, 42.3488541f, 66.2869568f, 41.9531822f, 66.0395279f, 0.300000012f,
+            66.9760818f, 17.7032585f, 67.9453506f, 18.5303116f, 69.2113266f, 17.6746902f,
+            0.300000012f, 68.3907394f, 18.0490303f, 68.2648621f, 16.9541054f, 0.300000012f};
+        build(a, "MCKCZ", crossing);
+        shaperesolver_setFillRule(a, SHAPERESOLVER_FILL_EVEN_ODD);
+        CHECK(shaperesolver_orient(a, SHAPERESOLVER_POSITIVE) == SHAPERESOLVER_INVALID_GEOMETRY);
+        /* Vertices that rounding separates by about the tolerance. */
+        build(a, "MQLQCZMQLQCZMQLQCZMQLQCZ", copies);
+        OK(shaperesolver_resolve(b, a, SHAPERESOLVER_POSITIVE));
+        CHECK(difference(a, b, -60, 120) < .002);
+        shaperesolver_setFillRule(a, SHAPERESOLVER_FILL_NONZERO);
+        /* Skia reports an intersection between different points. */
+        build(a, "MKCQLZMQCCKZ", mismatch);
+        OK(shaperesolver_resolve(b, a, SHAPERESOLVER_POSITIVE));
+        CHECK(difference(a, b, 48, 4) < .002);
+        /* Skia fills a hole that is tiny relative to the shape. */
+        build(a, "MKCQKKZMKKZMKKZ", hole);
+        OK(shaperesolver_resolve(b, a, SHAPERESOLVER_POSITIVE));
+        CHECK(!filled(a, 92.131, 32.8643) && !filled(b, 92.131, 32.8643));
+    }
+    /* A curve that folds back is refused in both directions. */
+    OK(shaperesolver_parseSVG(a, "M50 50Q48 49 49 52L49 50 52 51 51 49Q50 48 51 49Z"));
+    CHECK(shaperesolver_orient(a, SHAPERESOLVER_POSITIVE) == SHAPERESOLVER_INVALID_GEOMETRY);
+    OK(shaperesolver_parseSVG(a, "M50 50L51 49Q50 48 51 49L52 51 49 50 49 52Q48 49 50 50Z"));
+    CHECK(shaperesolver_orient(a, SHAPERESOLVER_POSITIVE) == SHAPERESOLVER_INVALID_GEOMETRY);
     /* Conics with an extreme weight are lines, along the control polygon or the chord. */
     for (int i = 0; i < 2; i++) {
         OK(shaperesolver_parseSVG(a, "M50 50H150V150H50Z M0 0"));

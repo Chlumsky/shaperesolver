@@ -30,9 +30,9 @@ struct Approximation {
         return out.append(SHAPERESOLVER_QUAD, q);
     }
     Result conic(D a, D b, D c, double w, int depth) {
-        // Difference from the polynomial quadratic is
-        // 2t(1-t)(w-1)(b-Q(t)) / (1+2t(1-t)(w-1)).
-        double bound = std::abs(w - 1) / (1 + w) * std::max((b - a).length(), (c - b).length());
+        // Lines parallel to a - 2b + c pair the points of the conic with those of the
+        // quadratic. The points in the middle are the farthest apart.
+        double bound = std::abs(w - 1) / (4 * (1 + w)) * (a - b * 2 + c).length();
         if (bound <= tolerance && emit(a, b, c, bound) == SHAPERESOLVER_SUCCESS)
             return SHAPERESOLVER_SUCCESS;
         if (!depth)
@@ -44,9 +44,8 @@ struct Approximation {
     }
     Result cubic(D a, D b, D c, D d, int depth) {
         D q = ((b + c) * 3 - (a + d)) * .25;
-        // Elevate the candidate quadratic and compare cubic control points.
-        double bound =
-            std::max((b - (a + q * 2) * (1. / 3)).length(), (c - (d + q * 2) * (1. / 3)).length());
+        // Difference from the quadratic is t(1-t)(1-2t) (a-3b+3c-d) / 2.
+        double bound = (a - b * 3 + c * 3 - d).length() * std::sqrt(3.) / 36;
         if (bound <= tolerance && emit(a, q, d, bound) == SHAPERESOLVER_SUCCESS)
             return SHAPERESOLVER_SUCCESS;
         if (!depth)

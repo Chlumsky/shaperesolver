@@ -207,6 +207,26 @@ int main(void) {
     CHECK(shaperesolver_getPathData(c).weightCount == 4);
     OK(shaperesolver_simplifyConics(c, c, .01f));
     CHECK(!shaperesolver_getPathData(c).weightCount);
+    /* Approximations use few curves, but stay within the tolerance. */
+    for (int i = 0; i < 2; i++) {
+        const float tolerance = i ? .1f : 1;
+        OK(shaperesolver_parseSVG(a, "M100 0A100 100 0 0 1-100 0A100 100 0 0 1 100 0Z"));
+        OK(shaperesolver_simplifyConics(a, a, tolerance));
+        shaperesolver_Iterator it = shaperesolver_iterate(a);
+        shaperesolver_Segment e;
+        int curves = 0;
+        while (shaperesolver_next(&it, &e))
+            if (e.verb == SHAPERESOLVER_QUAD) {
+                const double x = (e.points[0].x + 2 * e.points[1].x + e.points[2].x) / 4;
+                const double y = (e.points[0].y + 2 * e.points[1].y + e.points[2].y) / 4;
+                CHECK(fabs(x * x + y * y - 10000) <= 200 * tolerance);
+                ++curves;
+            }
+        CHECK(curves == (i ? 16 : 8));
+        OK(shaperesolver_parseSVG(a, "M0 0C0 100 100 100 100 0"));
+        OK(shaperesolver_simplifyCubics(a, a, i ? .16f : 1.25f));
+        CHECK(shaperesolver_getPathData(a).verbCount == (i ? 5 : 3));
+    }
     OK(shaperesolver_parseSVG(a, "m1e1,0q2-4 4 0t4 0c1 1 2 2 3 0s1 1 2 0z"));
     OK(shaperesolver_simplifyCubics(c, a, .01f));
     shaperesolver_PathData d = shaperesolver_getPathData(c);
@@ -490,6 +510,17 @@ int main(void) {
         OK(shaperesolver_resolve(b, a, SHAPERESOLVER_POSITIVE));
         CHECK(!filled(a, 92.131, 32.8643) && !filled(b, 92.131, 32.8643));
     }
+    /* Edge ends at the same point with different tolerances. If the larger one comes first,
+       they can be separated. This failed with GCC's std::sort. */
+    OK(shaperesolver_parseSVG(a, "M999925.7 1000095.8 V999930.4 a1000042.4 1000088.3 999932.8 0 1 "
+                                 "1000052.9 1000029.6 M999986.7 1000068.3 v1000002.1 "
+                                 "T999901.6 999968.3 61000038.1 999914.8 999968 999951.1 "
+                                 "999995.3 1000058.8"));
+    for (int i = 0; i < 2; i++) {
+        shaperesolver_setFillRule(a, (shaperesolver_FillRule)i);
+        OK(shaperesolver_resolve(b, a, SHAPERESOLVER_POSITIVE));
+    }
+    shaperesolver_setFillRule(a, SHAPERESOLVER_FILL_NONZERO);
     /* A curve that folds back is refused in both directions. */
     OK(shaperesolver_parseSVG(a, "M50 50Q48 49 49 52L49 50 52 51 51 49Q50 48 51 49Z"));
     CHECK(shaperesolver_orient(a, SHAPERESOLVER_POSITIVE) == SHAPERESOLVER_INVALID_GEOMETRY);

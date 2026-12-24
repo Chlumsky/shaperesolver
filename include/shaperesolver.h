@@ -9,7 +9,7 @@
 #define SHAPERESOLVER_API __declspec(dllexport)
 #elif defined(_WIN32) && defined(SHAPERESOLVER_IMPORTS)
 #define SHAPERESOLVER_API __declspec(dllimport)
-#elif defined(__GNUC__)
+#elif defined(__GNUC__) && (defined(SHAPERESOLVER_EXPORTS) || defined(SHAPERESOLVER_IMPORTS))
 #define SHAPERESOLVER_API __attribute__((visibility("default")))
 #else
 #define SHAPERESOLVER_API
@@ -159,7 +159,8 @@ SHAPERESOLVER_API shaperesolver_Result shaperesolver_op(shaperesolver_Shape *dst
                                                         shaperesolver_Operation operation);
 
 /* Approximate conics with ordinary quadratics, preserving other segments
-   and the fill rule. Tolerance is finite and positive in path units. */
+   and the fill rule. Tolerance is the largest distance between the curves,
+   finite and positive, in path units. */
 SHAPERESOLVER_API shaperesolver_Result shaperesolver_simplifyConics(shaperesolver_Shape *dst,
                                                                     const shaperesolver_Shape *src,
                                                                     float tolerance);

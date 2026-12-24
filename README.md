@@ -42,6 +42,8 @@ include directory and follows the parent project's `BUILD_SHARED_LIBS` setting.
 Run `python tools/amalgamate.py` to generate a single translation unit.
 Copy `shaperesolver.cpp`, `shaperesolver.h` and `LICENSE` from `build/single/`
 into your project. Compile the implementation as C++ and link the C++ runtime.
+If it becomes a shared library of its own, define `SHAPERESOLVER_EXPORTS` when
+compiling it. Otherwise, a library that contains it doesn't export its functions.
 
 ## Resolve and inspect a path
 
@@ -176,6 +178,12 @@ static shaperesolver_Result cut(shaperesolver_Shape *shape,
 }
 ```
 
+Raw operations can fail or return a wrong region, see [below](#numerical-behavior-and-tests).
+A union doesn't need them. Resolve each shape with the same orientation, append
+the resulting contours to one shape, and resolve that with nonzero fill. With
+thousands of overlapping edges, it can be faster to merge shapes of similar size
+in several steps.
+
 Destinations must already exist and may alias inputs. Geometry operations,
 copy and SVG parsing commit only on success. Clear retains the current fill
 rule. Copy includes it. Independent shapes can be processed concurrently.
@@ -189,9 +197,10 @@ They are stored as rational quadratic segments. A conic weight must be
 finite and positive. Weight one is stored as a quadratic.
 
 The writer emits absolute commands and approximates conics with quadratics.
-The positive, finite tolerance is in path units. It is also used by the
-explicit approximation functions. These subdivide adaptively and can fail
-when float rounding or the recursion limit prevents the requested accuracy.
+The positive, finite tolerance is the largest distance between the curves in path
+units. It is also used by the explicit approximation functions. These subdivide
+adaptively and can fail when float rounding or the recursion limit prevents the
+requested accuracy.
 
 ```c
 #include <stdlib.h>

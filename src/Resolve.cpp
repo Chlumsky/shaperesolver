@@ -1094,8 +1094,12 @@ std::vector<Edge> divide(const Rings &rings, const Cuts &cuts) {
     for (size_t i = 0; i < parts.size(); ++i)
         for (bool last : {false, true})
             ends.push_back({parts[i].p[last ? parts[i].n : 0], i, last});
-    std::sort(ends.begin(), ends.end(),
-              [](const End &a, const End &b) { return before(a.point, b.point); });
+    // Ends at the same point have to stay together. One with a larger tolerance can always
+    // follow the others.
+    std::sort(ends.begin(), ends.end(), [&](const End &a, const End &b) {
+        return a.point == b.point ? parts[a.part].tolerance < parts[b.part].tolerance
+                                  : before(a.point, b.point);
+    });
     for (size_t i = 0; i < ends.size(); ++i) {
         const double tolerance = parts[ends[i].part].tolerance;
         for (size_t j = i; j-- > 0 && ends[i].point.fX - ends[j].point.fX <= tolerance;)
@@ -1446,18 +1450,18 @@ class Region {
         std::vector<Hit> hits;
         Hit first = {x0, {}};
         for (const Region *region : {this, &other}) {
-            const bool index = region != this;
+            const bool which = region != this;
             region->index.find(y, vertical, [&](size_t, const Edge &e) {
                 if ((vertical ? e.bottom : e.right) < x0)
-                    first.winding[index] += e.crossing(y, vertical);
+                    first.winding[which] += e.crossing(y, vertical);
                 else if ((vertical ? e.top : e.left) <= x1)
                     e.scan(&y, 1, vertical, precision / 64, [&](int, double t, bool positive) {
                         Hit hit = {e.at(t, vertical), {}};
                         const int direction = positive != e.backward ? 1 : -1;
                         if (hit.x <= x0)
-                            first.winding[index] += direction;
+                            first.winding[which] += direction;
                         else if (hit.x < x1) {
-                            hit.winding[index] = direction;
+                            hit.winding[which] = direction;
                             hits.push_back(hit);
                         }
                     });

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 project(ShapeResolver LANGUAGES CXX)
+include(GNUInstallDirs)
 
 option(SHAPERESOLVER_TESTS "Build C API tests" OFF)
 option(SHAPERESOLVER_PARITY "Build Skia comparison tests (requires C++20)" OFF)
@@ -8,7 +9,9 @@ file(GLOB pathops CONFIGURE_DEPENDS src/pathops/*.cpp)
 set(sr_sources ${pathops} src/Shape.cpp src/Resolve.cpp src/Svg.cpp src/Approximation.cpp)
 add_library(shaperesolver ${sr_sources})
 add_library(ShapeResolver::ShapeResolver ALIAS shaperesolver)
-target_include_directories(shaperesolver PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(shaperesolver PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 set_target_properties(shaperesolver PROPERTIES
     CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES
@@ -17,7 +20,8 @@ if(BUILD_SHARED_LIBS)
     target_compile_definitions(shaperesolver PRIVATE SHAPERESOLVER_EXPORTS INTERFACE SHAPERESOLVER_IMPORTS)
 endif()
 if(MSVC)
-    target_compile_options(shaperesolver PRIVATE /fp:precise)
+    # Path Ops relies on implicit narrowing conversions.
+    target_compile_options(shaperesolver PRIVATE /fp:precise /wd4244 /wd4267)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(shaperesolver PRIVATE -ffp-contract=off)
 endif()
